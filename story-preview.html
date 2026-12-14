@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knockout Defense: story preview</title>
+<style>
+  body{margin:0;background:#05070f;color:#dde;font:14px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+  #kd-root{width:960px;height:600px;margin-top:16px;background:radial-gradient(#1b2340,#0b0e1a);border:1px solid #2a3355;overflow:hidden}
+  .bar{margin:10px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button{background:#232c4d;color:#eef;border:1px solid #4a5890;border-radius:6px;padding:6px 10px;cursor:pointer}
+  #log{opacity:.6;font-size:12px;margin:6px}
+</style>
+</head>
+<body>
+<div id="kd-root"></div>
+<div class="bar">
+  <button id="menu">Campaign menu</button>
+  <button id="run">runStart</button>
+  <button id="wave">waveStart (next)</button>
+  <button id="boss">bossSpawn</button>
+  <button id="p2">bossPhase 2</button>
+  <button id="p3">bossPhase 3</button>
+  <button id="win">runEnd: win (3 stocks)</button>
+  <button id="lose">runEnd: lose</button>
+  <button id="all">Play whole campaign script</button>
+  <button id="reset">Reset save</button>
+</div>
+<div id="log">Pick a stage from the campaign menu, then fire events. This page stands in for the engine.</div>
+<script src="src/story-data.js"></script>
+<script src="src/story.js"></script>
+<script>
+  const S = KD.Story; let wave = 0;
+  const log = (t) => { document.getElementById('log').textContent = t; };
+  const fire = (name, data) => S.onEvent(name, data, () => log(name + ' done. flags: ' + JSON.stringify(S.flags())));
+  document.getElementById('menu').onclick = () => S.openCampaign((cfg) => { wave = 0; log('Selected ' + JSON.stringify(cfg)); });
+  document.getElementById('run').onclick = () => { wave = 0; fire('runStart', {}); };
+  document.getElementById('wave').onclick = () => fire('waveStart', { wave: ++wave });
+  document.getElementById('boss').onclick = () => fire('bossSpawn', {});
+  document.getElementById('p2').onclick = () => fire('bossPhase', { phase: 2 });
+  document.getElementById('p3').onclick = () => fire('bossPhase', { phase: 3 });
+  document.getElementById('win').onclick = () => fire('runEnd', { won: true, stocksLeft: 3 });
+  document.getElementById('lose').onclick = () => fire('runEnd', { won: false, stocksLeft: 0 });
+  document.getElementById('reset').onclick = () => { S.reset(); log('Save reset.'); };
+  // Walks every stage's scenes in order, so the whole story can be read in one sitting.
+  document.getElementById('all').onclick = async () => {
+    const step = (n, d) => new Promise((r) => S.onEvent(n, d, r));
+    for (const ch of KD.StoryData.chapters) for (const st of ch.stages) {
+      S.selectStage(st.id);
+      await step('runStart', {});
+      if (st.boss) { await step('bossSpawn', {}); for (const p of Object.keys(st.bossPhases || {})) await step('bossPhase', { phase: +p }); }
+      await step('runEnd', { won: true, stocksLeft: 3 });
+    }
+    log('Campaign script finished. Flags: ' + JSON.stringify(S.flags()));
+  };
+</script>
+</body>
+</html>
