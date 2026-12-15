@@ -97,6 +97,10 @@ Never attacks. Buffs every tower in its aura. Targeting: none (aura).
 - **Hype**: Pep Talk ($70): Towers in aura: startup and endlag -15%. → Crowd Roar ($130): Each KO in the aura gives towers inside +20% speed for 3 seconds (stacks to 3). → Frenzy ($280): Aura radius +50 px and towers inside cost 25% less to upgrade.
 - **Tactics**: Fresh Moves ($70): Towers in aura ignore stale-move decay. → Scouting ($110): Towers in aura deal +50% knockback to armored enemies and see Bouncers mid-jump. → Playbook ($260): Combo counter: each hit from a different tower within 40 frames adds +12% knockback (max +60%).
 
+## High-% overflow
+
+Past 200%, every launching hit gets at least 45 knockback growth (+0.15 per % above 200), so weak builders like Jabber still finish off enemies that sit at very high % instead of stalling the wave.
+
 ## Synergies
 
 Placed near each other, these pairs unlock bonuses. The panel lists active ones.

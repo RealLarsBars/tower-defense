@@ -28,6 +28,8 @@
   // tier 3 and the other only to tier 1, so each tower is a real choice.
   var PATH_RULE = { tiers: 3, maxSecondary: 1 };
   var SELL_REFUND = 0.7;
+  // High-% safety net for knockback growth (see doHit).
+  var OVERFLOW = { pct: 200, minGrowth: 45, perPct: 0.15 };
 
   // ---- Targeting modes -----------------------------------------------------
   // Each comparator sorts candidate enemies so the best target comes first.
@@ -691,9 +693,16 @@
     }
 
     var launch = opts.launch || s.launch;
+    // Overflow: past 200% even weak launchers hit hard, so an enemy can't sit
+    // at 999% beside a builder that only nudges it (stalled waves).
+    var growth = num(opts.kbGrowth, s.kbGrowth);
+    var pct = pctOf(e);
+    if (launch !== 'none' && launch !== 'pull' && pct >= OVERFLOW.pct) {
+      growth = Math.max(growth, OVERFLOW.minGrowth + (pct - OVERFLOW.pct) * OVERFLOW.perPct);
+    }
     var hit = {
       damage: num(opts.damage, s.damage) * dmgMult,
-      kbGrowth: launch === 'none' ? 0 : num(opts.kbGrowth, s.kbGrowth) * kbMult * growthMult,
+      kbGrowth: launch === 'none' ? 0 : growth * kbMult * growthMult,
       baseKb: launch === 'none' ? 0 : num(opts.baseKb, s.baseKb) * kbMult * baseMult,
       noKb: launch === 'none',
       angle: launchAngle(launch, t, e, ctx),
