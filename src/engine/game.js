@@ -728,7 +728,7 @@
     const summary = {
       arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds,
       wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
-      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won,
+      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won, story: !!G.story,
       timeMs: Math.round(performance.now() - G.startTime),
     };
     G.summary = summary;
