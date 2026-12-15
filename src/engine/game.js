@@ -1,0 +1,751 @@
+/* Knockout Defense: simulation.
+ * Owns run state, the fixed-step update, pathing, the hit/knockback pipeline,
+ * KOs and wave flow. Content comes from KD.TOWERS / KD.ENEMIES / KD.WAVES and
+ * their optional AI hooks; anything missing falls back to core.js defaults.
+ */
+(function () {
+  'use strict';
+  const KD = window.KD;
+  const { clamp, dist, rectHas } = KD;
+
+  // ---------- path helpers ----------
+  function buildPath(pts) {
+    const segs = [];
+    let len = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[i + 1];
+      const l = dist(ax, ay, bx, by);
+      segs.push({ ax, ay, bx, by, l, start: len, dx: (bx - ax) / l, dy: (by - ay) / l });
+      len += l;
+    }
+    return { pts, segs, len };
+  }
+  function pathSeg(path, d) {
+    d = clamp(d, 0, path.len);
+    for (const s of path.segs) if (d <= s.start + s.l) return s;
+    return path.segs[path.segs.length - 1];
+  }
+  function pointAt(path, d) {
+    const s = pathSeg(path, d);
+    const t = clamp(d, 0, path.len) - s.start;
+    return { x: s.ax + s.dx * t, y: s.ay + s.dy * t };
+  }
+  function distToPath(path, x, y) {
+    let best = Infinity;
+    for (const s of path.segs) {
+      const t = clamp((x - s.ax) * s.dx + (y - s.ay) * s.dy, 0, s.l);
+      const d = dist(x, y, s.ax + s.dx * t, s.ay + s.dy * t);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  // ---------- the run ----------
+  const Game = (KD.Game = {});
+  let G = null; // current run state
+  Game.state = () => G;
+
+  function num(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
+
+  function defaultRunConfig(arenaId, difficultyId, mutatorIds) {
+    return {
+      arenaId, difficultyId, mutatorIds: mutatorIds || [],
+      stocks: 4, startCoinsBonus: 0,
+      towers: Object.keys(KD.TOWERS || {}),
+      enemy: {}, mods: {}, mutators: [],
+    };
+  }
+
+  // Normalize the progress config so every field has a safe default.
+  function normalize(cfg) {
+    const e = cfg.enemy || {};
+    const m = cfg.mods || {};
+    return {
+      raw: cfg,
+      stocks: num(cfg.stocks, 4),
+      startCoins: 150 + num(cfg.startCoins, 0) + num(cfg.startCoinsBonus, 0),
+      towers: Array.isArray(cfg.towers) && cfg.towers.length ? cfg.towers : Object.keys(KD.TOWERS),
+      enemy: {
+        weightMult: num(e.weightMult, 1), speedMult: num(e.speedMult, 1), countMult: num(e.countMult, 1),
+        startPercent: num(e.startPercent, 0), armorPercent: num(e.armorPercent, 0),
+      },
+      mods: {
+        dmgMult: num(m.dmgMult, 1), kbMult: num(m.kbMult, 1), startupMult: num(m.startupMult, 1),
+        cooldownMult: num(m.cooldownMult, 1), rangeMult: num(m.rangeMult, 1),
+        critChance: num(m.critChance, 0), critMult: num(m.critMult, 1.6),
+        staleDecayMult: num(m.staleDecayMult, 1), highPercentKbBonus: num(m.highPercentKbBonus, 0),
+        koCoinMult: num(m.koCoinMult, 1), sellRefund: 0.7 + num(m.sellRefund, 0),
+        interestRate: num(m.interestRate, 0), rerolls: num(m.rerolls, 0),
+        upgradeChoices: 3 + num(m.upgradeChoices, 0), costMult: num(m.costMult, 1),
+        shieldDmgMult: num(m.shieldDmgMult, 1), stockOnBossKO: num(m.stockOnBossKO, 0),
+        lastStandKb: num(m.lastStandKb, 0),
+      },
+      mutators: cfg.mutators || cfg.mutatorIds || [],
+    };
+  }
+
+  function loadWavesFrom(waves, countMult) {
+    return waves.map((w) => Object.assign({}, w, {
+      groups: (w.groups || []).map((g) => Object.assign({}, g, { count: Math.max(1, Math.round((g.count || 1) * countMult)) })),
+    }));
+  }
+  function loadWaves(arenaId, countMult) {
+    const W = KD.WAVES;
+    let waves = null;
+    if (W && W.forArena && W.forArena[arenaId]) waves = W.forArena[arenaId];
+    else if (W && Array.isArray(W.campaign) && W.campaign.length) waves = W.campaign;
+    if (!waves) waves = KD.fallbackWaves(10);
+    // deep copy and apply count multiplier
+    return waves.map((w) => Object.assign({}, w, {
+      groups: (w.groups || []).map((g) => Object.assign({}, g, { count: Math.max(1, Math.round((g.count || 1) * countMult)) })),
+    }));
+  }
+
+  Game.start = function (arenaId, difficultyId, mutatorIds, opts) {
+    opts = opts || {};
+    // fill in missing content from fallbacks
+    KD.TOWERS = KD.TOWERS || {};
+    for (const k in KD.FALLBACK_TOWERS) if (!KD.TOWERS[k]) KD.TOWERS[k] = KD.FALLBACK_TOWERS[k];
+    KD.ENEMIES = KD.ENEMIES || {};
+    for (const k in KD.FALLBACK_ENEMIES) if (!KD.ENEMIES[k]) KD.ENEMIES[k] = KD.FALLBACK_ENEMIES[k];
+
+    const arenaDef = KD.ARENAS[arenaId] || KD.ARENAS.flat;
+    const rawCfg = (window.Progress && Progress.getRunConfig)
+      ? Progress.getRunConfig(arenaDef.id, difficultyId, mutatorIds)
+      : defaultRunConfig(arenaDef.id, difficultyId, mutatorIds);
+    const cfg = normalize(rawCfg || defaultRunConfig(arenaDef.id, difficultyId, mutatorIds));
+    if (opts.story && Array.isArray(opts.story.unlockedTowers) && opts.story.unlockedTowers.length) {
+      cfg.towers = opts.story.unlockedTowers.filter((id) => KD.TOWERS[id]);
+    }
+
+    const arena = JSON.parse(JSON.stringify(arenaDef));
+    arena.blast = { x: -60, y: -60, w: KD.W + 120, h: KD.H + 120 };
+    arena.tempPits = [];
+    arena.pathDirAt = (e) => { const s = pathSeg(G.path, typeof e === 'number' ? e : e.pathDist); return { x: s.dx, y: s.dy }; };
+    arena.isPit = (x, y) => !onGround(x, y);
+    arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120) }); };
+    arena.movers.forEach((m) => { m.rect[0] = m.from[0]; m.rect[1] = m.from[1]; m.dx = 0; m.dy = 0; });
+
+    G = {
+      arenaId: arena.id, difficultyId: difficultyId || 'normal', mutatorIds: mutatorIds || [],
+      arena, path: buildPath(arena.path), cfg, mods: cfg.mods,
+      frame: 0, rngSeed: opts.seed || (Date.now() & 0xffffffff),
+      towers: [], enemies: [], projectiles: [], particles: [], texts: [],
+      coins: cfg.startCoins, stocks: cfg.stocks, maxStocks: cfg.stocks,
+      waves: Array.isArray(opts.waves) && opts.waves.length && typeof opts.waves[0] === 'object'
+        ? loadWavesFrom(opts.waves, cfg.enemy.countMult) : loadWaves(arena.id, cfg.enemy.countMult),
+      story: opts.story || null, pitKOs: 0, shieldBreaks: 0, wave: 0, phase: 'build', schedule: [], waveMods: [],
+      kos: 0, bossKOs: 0, stocksLost: 0, startTime: performance.now(),
+      paused: false, blocked: 0, speed: 1, over: false, won: false,
+      selected: null, placing: null, shake: 0, nextId: 1,
+    };
+    G.rng = KD.mulberry32(G.rngSeed);
+    G.ctx = makeCtx();
+
+    if (opts.resume) restore(opts.resume);
+    KD.emit('runStart', { arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds });
+    storyEvent('runStart', { arenaId: G.arenaId, difficultyId: G.difficultyId });
+    if (KD.UI) KD.UI.onRunStart(G);
+    return G;
+  };
+
+  // ---------- story hook: pauses the sim until done() ----------
+  function storyEvent(name, data) {
+    if (!(KD.Story && KD.Story.onEvent)) return;
+    G.blocked++;
+    let finished = false;
+    const run = G;
+    const done = () => { if (!finished) { finished = true; run.blocked = Math.max(0, run.blocked - 1); } };
+    try {
+      const r = KD.Story.onEvent(name, data, done);
+      if (r === false) done(); // story says "nothing to show"
+    } catch (err) { console.error('[KD] story hook failed', err); done(); }
+  }
+
+  // ---------- world API passed to feature hooks ----------
+  function makeCtx() {
+    const ctx = {
+      get frame() { return G.frame; },
+      get mods() { return G.mods; },
+      get waveMods() { return G.waveMods; },
+      get arena() { return G.arena; },
+      get towers() { return G.towers; },
+      get enemies() { return G.enemies; },
+      get pathLength() { return G.path.len; },
+      get coins() { return G.coins; },
+      get stocks() { return G.stocks; },
+      get cfg() { return G.cfg; },
+      rng: () => G.rng(),
+      pointAt: (d) => pointAt(G.path, d),
+      pathDirAt: (d) => { const s = pathSeg(G.path, d); return { x: s.dx, y: s.dy }; },
+      distToPath: (x, y) => distToPath(G.path, x, y),
+      onGround: (x, y) => onGround(x, y),
+      overVoid: (x, y) => !onGround(x, y),
+      nearestEdgeAngle: (x, y) => nearestEdgeAngle(x, y),
+      spawn: (typeId, o) => spawnEnemy(typeId, o),
+      enemiesNear: (x, y, r) => G.enemies.filter((e) => !e.dead && !e.falling && dist(x, y, e.x, e.y) <= r + (e.radius || 0)),
+      stunTower: (t, frames) => { t.stun = Math.max(t.stun || 0, frames); },
+      hit: (e, h) => applyHit(e, h),
+      projectile: (p) => addProjectile(p),
+      spend: (n) => { if (G.coins < n) return false; G.coins -= n; return true; },
+      gain: (n) => { G.coins += n; },
+      fx: (name, x, y, o) => fx(name, x, y, o),
+      text: (s, x, y, color) => floatText(s, x, y, color),
+      push: (e, dx, dy) => {
+        if (!e || e.dead || e.falling) return;
+        e.x += dx; e.y += dy;
+        if (!e.airborne && !onGround(e.x, e.y)) landOffStage(e);
+      },
+      shake: (n) => { if (KD.settings.shake) G.shake = Math.max(G.shake, n); },
+    };
+    return ctx;
+  }
+
+  // ---------- geometry ----------
+  function onGround(x, y) {
+    const a = G.arena;
+    for (const p of a.pits) if (rectHas(p, x, y)) return false;
+    for (const p of a.tempPits) if (dist(x, y, p.x, p.y) <= p.r) return false;
+    for (const p of a.plats) if (rectHas(p, x, y)) return true;
+    for (const m of a.movers) if (rectHas(m.rect, x, y)) return true;
+    return false;
+  }
+  function moverAt(x, y) {
+    for (const m of G.arena.movers) if (rectHas(m.rect, x, y)) return m;
+    return null;
+  }
+  function nearestEdgeAngle(x, y) {
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const cx = Math.cos(a), cy = Math.sin(a);
+      for (let r = 8; r < 700; r += 8) {
+        if (!onGround(x + cx * r, y + cy * r)) { if (r < bestD) { bestD = r; best = a; } break; }
+      }
+    }
+    return best;
+  }
+  Game.onGround = (x, y) => onGround(x, y);
+  Game.distToPath = (x, y) => (G ? distToPath(G.path, x, y) : Infinity);
+
+  // ---------- enemies ----------
+  function spawnEnemy(typeId, o) {
+    o = o || {};
+    const def = KD.ENEMIES[typeId] || KD.ENEMIES.blob || KD.FALLBACK_ENEMIES.blob;
+    let e = null;
+    if (KD.EnemyAI && KD.EnemyAI.create) {
+      try { e = KD.EnemyAI.create(typeId, G.ctx, o); } catch (err) { console.error('[KD] EnemyAI.create failed', err); }
+    }
+    if (!e) {
+      e = {
+        type: typeId, def, weight: def.weight, speed: def.speed, radius: def.radius || 11,
+        shield: def.traits && def.traits.shield ? { hp: def.traits.shield, max: def.traits.shield } : null,
+        stocks: def.stocks || 1, flags: Object.assign({}, def.traits || {}),
+      };
+    }
+    const ce = G.cfg.enemy;
+    const start = num(o.pathDist, 0);
+    const p = pointAt(G.path, start);
+    Object.assign(e, {
+      uid: G.nextId++, type: e.type || typeId, def: e.def || def,
+      pathDist: num(e.pathDist, start), x: num(o.x, p.x), y: num(o.y, p.y),
+      percent: num(o.percent, num(e.percent, 0) + ce.startPercent),
+      vx: 0, vy: 0, hitstun: 0, freeze: 0, stun: 0, airborne: false, falling: 0, dead: false,
+      stale: [], flags: e.flags || {}, kd: e.kd || {}, invuln: 0, age: 0,
+    });
+    e.weight = num(e.weight, def.weight || 100) * ce.weightMult;
+    e.speed = num(e.speed, def.speed || 0.7) * ce.speedMult;
+    e.radius = num(e.radius, def.radius || 11);
+    e.stocks = num(e.stocks, def.stocks || 1);
+    if (e.shield === undefined) e.shield = null;
+    G.enemies.push(e);
+    if (e.def.boss) { KD.emit('bossSpawn', { enemy: e }); storyEvent('bossSpawn', { enemy: e }); }
+    return e;
+  }
+
+  // The hit pipeline. Every attack in the game goes through here.
+  // h = {damage, baseKb, kbGrowth, angle (radians), tower, ranged, spike, stun, hitlag, noKb, ignoreArmor, ignoreWeight}
+  function applyHit(e, h) {
+    if (!e || e.dead || e.falling || e.invuln > 0) return null;
+    h = Object.assign({ damage: 0, baseKb: 0, kbGrowth: 0, angle: 0 }, h);
+    const tdef = h.tower && h.tower.def;
+    if (e.airborne && tdef && tdef.ground && !h.ranged && !h.spike) return null; // whiff on airborne
+    if (KD.EnemyAI && KD.EnemyAI.modifyHit) {
+      try { h = KD.EnemyAI.modifyHit(e, h, G.ctx); } catch (err) { console.error('[KD] modifyHit failed', err); }
+      if (!h) { fx('block', e.x, e.y); return null; }
+    }
+    const M = G.mods;
+    const kd = e.kd || {};
+
+    // stale-move decay: repeats of the same source lose power
+    const src = h.tower ? h.tower.id : h.source || 'misc';
+    const repeats = h.noStale ? 0 : e.stale.filter((s) => s === src).length;
+    const stale = Math.max(0.4, 1 - KD.STALE_STEP * repeats * M.staleDecayMult);
+    e.stale.push(src);
+    if (e.stale.length > KD.STALE_QUEUE) e.stale.shift();
+
+    const dmg = h.damage * M.dmgMult * stale * num(kd.dmgTakenMult, 1);
+
+    // shields soak hits until they break, then the enemy is stunned
+    if (e.shield && e.shield.hp > 0 && !h.ignoreShield) {
+      e.shield.hp -= num(h.shieldDamage, dmg) * M.shieldDmgMult * num(h.shieldMult, 1);
+      fx('shieldHit', e.x, e.y);
+      if (e.shield.hp <= 0) {
+        e.shield.hp = 0;
+        e.stun = Math.max(e.stun, num(e.shield.breakStun, 150));
+        fx('shieldBreak', e.x, e.y);
+        G.shieldBreaks++;
+        floatText('BREAK!', e.x, e.y - 20, '#ff6');
+        if (!e.shield.regen) e.shield = null;
+      }
+      return { blocked: true };
+    }
+
+    e.percent = Math.min(999, e.percent + dmg);
+    if (h.ko) { fx('bigHit', e.x, e.y, { angle: h.angle }); ko(e, 'instant'); return { ko: true }; }
+    if (dmg >= 5) floatText(Math.round(dmg) + '%', e.x + (G.rng() * 16 - 8), e.y - e.radius - 6, '#fff', 0.7);
+
+    // spikes force an airborne enemy to land now; on the ground they bury
+    if (h.spike) {
+      if (e.airborne || !onGround(e.x, e.y)) {
+        e.vx = e.vy = 0; e.hitstun = 0; e.airborne = false;
+        if (!onGround(e.x, e.y)) { startFall(e, 'spike'); floatText('SPIKED!', e.x, e.y - 24, '#f6f'); }
+      } else {
+        e.stun = Math.max(e.stun, num(h.stun, 80));
+        fx('bury', e.x, e.y);
+      }
+      e.freeze = KD.hitlag(dmg);
+      return { spiked: true };
+    }
+
+    let w = h.ignoreWeight ? 80 : e.weight * num(kd.weightMult, 1);
+    let kb = KD.knockback(e.percent, dmg, w, h.kbGrowth, h.baseKb) * M.kbMult * num(kd.kbTakenMult, 1);
+    if (e.percent > 100) kb *= 1 + M.highPercentKbBonus;
+    if (G.stocks === 1) kb *= 1 + M.lastStandKb;
+    let crit = false;
+    if (M.critChance > 0 && G.rng() < M.critChance) { kb *= M.critMult; crit = true; }
+    kb = Math.min(KD.KB_CAP, kb);
+
+    if (h.stun) e.stun = Math.max(e.stun, h.stun);
+    e.freeze = num(h.hitlag, KD.hitlag(dmg));
+    if (h.tower) h.tower.freeze = Math.max(h.tower.freeze || 0, Math.min(6, e.freeze));
+
+    // super armor: no launch below the threshold (still takes %)
+    const armor = Math.max(num(e.armor, 0), e.flags && e.flags.armor ? num(e.flags.armor, 0) : 0);
+    const armorPct = G.cfg.enemy.armorPercent;
+    if (!h.noKb && !h.ignoreArmor && (kb < armor || e.percent < armorPct)) {
+      fx('armor', e.x, e.y);
+      return { armored: true, kb };
+    }
+    if (h.noKb) return { kb: 0 };
+
+    const v = kb * KD.KB_SPEED * (1 + num(kd.launchBoost, 0));
+    e.vx = Math.cos(h.angle) * v;
+    e.vy = Math.sin(h.angle) * v;
+    e.hitstun = Math.max(e.hitstun, KD.hitstun(kb));
+    e.airborne = e.hitstun > 0;
+    e.recovering = false;
+    if (kb > 90) { fx('bigHit', e.x, e.y, { angle: h.angle }); G.ctx.shake(Math.min(8, kb / 30)); }
+    else fx('hit', e.x, e.y, { angle: h.angle });
+    if (crit) floatText('CRIT', e.x, e.y - 30, '#ffb703');
+    sound(kb > 90 ? 120 : 320, 0.04);
+    return { kb, crit };
+  }
+
+  function startFall(e, why) {
+    if (e.falling || e.dead) return;
+    e.falling = 1; e.fallWhy = why; e.vx *= 0.3; e.vy *= 0.3;
+  }
+
+  function ko(e, why) {
+    if (e.dead) return;
+    e.dead = true;
+    let respawn = false;
+    if (KD.EnemyAI && KD.EnemyAI.onKO) {
+      try { respawn = !!KD.EnemyAI.onKO(e, G.ctx); } catch (err) { console.error('[KD] onKO failed', err); }
+    } else if (e.stocks > 1) { e.stocks--; respawn = true; }
+    const isBoss = !!(e.def && e.def.boss);
+    if (respawn) {
+      const p = pointAt(G.path, e.pathDist);
+      Object.assign(e, { dead: false, falling: 0, x: p.x, y: p.y, vx: 0, vy: 0, hitstun: 0, stun: 0, airborne: false,
+        percent: G.cfg.enemy.startPercent, invuln: 60, stale: [] });
+      floatText('STOCK LOST!', e.x, e.y - 30, '#ff4d6d');
+      fx('ko', e.x, e.y);
+      return;
+    }
+    G.kos++;
+    if (why === 'fall' || why === 'spike') G.pitKOs++;
+    if (KD.TowerAI && KD.TowerAI.onKO) {
+      try { KD.TowerAI.onKO(e, G.ctx); } catch (err) { console.error('[KD] TowerAI.onKO failed', err); }
+    }
+    if (isBoss) {
+      G.bossKOs++;
+      if (G.mods.stockOnBossKO) G.stocks = Math.min(G.maxStocks, G.stocks + G.mods.stockOnBossKO);
+    }
+    const coins = Math.round(num(e.def && e.def.coins, 5) * G.mods.koCoinMult);
+    G.coins += coins;
+    floatText('+' + coins, e.x, e.y - 14, '#ffd166');
+    fx(why === 'blast' ? 'blastKO' : 'ko', clamp(e.x, 10, KD.W - 10), clamp(e.y, 10, KD.H - 10));
+    sound(80, 0.12);
+    KD.emit('enemyKO', { enemy: e, why, boss: isBoss, coins });
+  }
+
+  function leak(e) {
+    e.dead = true;
+    let lost = e.def && e.def.boss ? 2 : 1;
+    if (KD.EnemyAI && KD.EnemyAI.onLeak) {
+      try { lost = num(KD.EnemyAI.onLeak(e, G.ctx), lost); } catch (err) { console.error('[KD] onLeak failed', err); }
+    }
+    G.stocks -= lost; G.stocksLost += lost;
+    G.ctx.shake(10);
+    fx('leak', e.x, e.y);
+    KD.emit('leak', { enemy: e, lost });
+    if (G.stocks <= 0) endRun(false);
+  }
+
+  function updateEnemy(e) {
+    e.age++;
+    if (KD.EnemyAI && KD.EnemyAI.update) {
+      try { KD.EnemyAI.update(e, G.ctx); } catch (err) { console.error('[KD] EnemyAI.update failed', err); }
+    }
+    if (e.dead) return;
+    if (e.invuln > 0) e.invuln--;
+    if (e.falling) { if (++e.falling > 30) ko(e, e.fallWhy || 'fall'); return; }
+    if (e.freeze > 0) { e.freeze--; return; }
+
+    const A = G.arena;
+    const moving = e.hitstun > 0 || Math.abs(e.vx) + Math.abs(e.vy) > 0.05;
+    if (moving) {
+      e.x += e.vx; e.y += e.vy;
+      if (e.airborne && A.wind) e.vx += A.wind;
+      const f = num(A.friction, KD.FRICTION);
+      e.vx *= f; e.vy *= f;
+      if (e.hitstun > 0) e.hitstun--;
+      e.airborne = e.hitstun > 0;
+      const b = A.blast;
+      if (e.x < b.x || e.x > b.x + b.w || e.y < b.y || e.y > b.y + b.h) { ko(e, 'blast'); return; }
+      if (!e.airborne && Math.hypot(e.vx, e.vy) < 0.25) { e.vx = e.vy = 0; }
+      if (!e.airborne && !onGround(e.x, e.y)) { landOffStage(e); }
+      return;
+    }
+    if (e.recovering) { recover(e); return; }
+    if (e.stun > 0) { e.stun--; return; }
+
+    // walk: steer back to the path if displaced, else advance along it
+    const spd = e.speed * num(e.kd && e.kd.slowMult, 1);
+    const target = pointAt(G.path, e.pathDist);
+    const dx = target.x - e.x, dy = target.y - e.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 3) {
+      const s = Math.min(d, spd * 1.2);
+      e.x += (dx / d) * s; e.y += (dy / d) * s;
+      if (!onGround(e.x, e.y)) landOffStage(e); // walked off a ledge
+    } else {
+      e.pathDist += spd;
+      const p = pointAt(G.path, e.pathDist);
+      e.x = p.x; e.y = p.y;
+      const m = moverAt(e.x, e.y);
+      if (m) { e.x += m.dx; e.y += m.dy; }
+      if (e.pathDist >= G.path.len) leak(e);
+    }
+  }
+
+  // Recovery: enemies with flags.recover drift back to the nearest ground.
+  function landOffStage(e) {
+    const canRecover = e.flags && e.flags.recover > 0 && !(e.kd && e.kd.noRecover);
+    if (canRecover) {
+      const tgt = nearestGround(e.x, e.y, 140);
+      if (tgt) { e.recovering = tgt; e.flags.recover--; return; }
+    }
+    startFall(e, 'fall');
+  }
+  function nearestGround(x, y, maxR) {
+    for (let r = 8; r <= maxR; r += 8) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        if (onGround(px, py)) return { x: px, y: py };
+      }
+    }
+    return null;
+  }
+  function recover(e) {
+    const t = e.recovering;
+    const dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy);
+    if (d < 2 || onGround(e.x, e.y)) { e.recovering = false; return; }
+    const s = Math.min(d, 1.3);
+    e.x += (dx / d) * s; e.y += (dy / d) * s;
+  }
+
+  // ---------- towers ----------
+  Game.towerStat = function (t, key) {
+    const d = t.def, M = G.mods, m = t.mult || {};
+    switch (key) {
+      case 'range': return d.range * num(m.range, 1) * M.rangeMult;
+      case 'startup': return Math.max(1, Math.round(d.startup * num(m.startup, 1) * M.startupMult));
+      case 'cooldown': return Math.max(1, Math.round(d.cooldown * num(m.cooldown, 1) * M.cooldownMult));
+      case 'damage': return d.damage * num(m.damage, 1);
+      case 'kbGrowth': return d.kbGrowth * num(m.kb, 1);
+      case 'baseKb': return d.baseKb * num(m.baseKb, 1);
+      default: return d[key];
+    }
+  };
+  Game.towerCost = (type) => Math.round((KD.TOWERS[type].cost || 100) * G.mods.costMult);
+
+  Game.canPlace = function (type, x, y) {
+    const def = KD.TOWERS[type];
+    if (!def || !G) return false;
+    const r = def.radius || 14;
+    if (!onGround(x, y)) return false;
+    const pd = distToPath(G.path, x, y);
+    if (def.onPath ? pd > 10 : pd < 22 + r * 0.3) return false;
+    for (const t of G.towers) if (dist(x, y, t.x, t.y) < r + (t.def.radius || 14) + 4) return false;
+    return true;
+  };
+
+  Game.place = function (type, x, y) {
+    if (!Game.canPlace(type, x, y)) return null;
+    const cost = Game.towerCost(type);
+    if (G.coins < cost) return null;
+    G.coins -= cost;
+    const t = makeTower(type, x, y);
+    t.spent = cost;
+    KD.emit('towerPlaced', { tower: t });
+    return t;
+  };
+  function makeTower(type, x, y) {
+    const t = {
+      id: 't' + G.nextId++, type, def: KD.TOWERS[type], x, y, level: 1,
+      state: 'idle', timer: 0, target: null, targeting: 'first', data: {},
+      mult: { damage: 1, kb: 1, baseKb: 1, range: 1, startup: 1, cooldown: 1 }, spent: 0, freeze: 0, stun: 0,
+    };
+    const m = moverAt(x, y);
+    if (m) { t.mover = m; t.offX = x - m.rect[0]; t.offY = y - m.rect[1]; }
+    G.towers.push(t);
+    return t;
+  }
+  Game.sell = function (t) {
+    const i = G.towers.indexOf(t);
+    if (i < 0) return;
+    G.towers.splice(i, 1);
+    G.coins += Math.floor((t.spent || 0) * clamp(G.mods.sellRefund, 0, 1));
+    if (G.selected === t) G.selected = null;
+    KD.emit('towerSold', { tower: t });
+  };
+
+  const TARGETS = {
+    first: (a, b) => b.pathDist - a.pathDist,
+    last: (a, b) => a.pathDist - b.pathDist,
+    percent: (a, b) => b.percent - a.percent,
+    heavy: (a, b) => b.weight - a.weight,
+  };
+  function pickTarget(t, list) {
+    if (!list.length) return null;
+    const mode = t.targeting || 'first';
+    if (KD.towers && KD.towers.pickTarget) {
+      try { const r = KD.towers.pickTarget(mode, list, t, G.ctx); if (r !== undefined) return r; } catch (err) { console.error(err); }
+    }
+    if (mode === 'close') return list.reduce((a, b) => (dist(t.x, t.y, a.x, a.y) <= dist(t.x, t.y, b.x, b.y) ? a : b));
+    return list.slice().sort(TARGETS[mode] || TARGETS.first)[0];
+  }
+
+  function inRange(t, range) {
+    return G.enemies.filter((e) => !e.dead && !e.falling && e.invuln <= 0 &&
+      !(e.airborne && t.def.ground && t.def.hitType !== 'projectile') &&
+      dist(t.x, t.y, e.x, e.y) <= range + e.radius);
+  }
+
+  function defaultFire(t, target) {
+    const d = t.def;
+    const hit = (e, ang) => applyHit(e, {
+      damage: Game.towerStat(t, 'damage'), baseKb: Game.towerStat(t, 'baseKb'),
+      kbGrowth: Game.towerStat(t, 'kbGrowth'), angle: ang, tower: t,
+    });
+    const range = Game.towerStat(t, 'range');
+    if (d.hitType === 'aoe') {
+      inRange(t, range).forEach((e) => hit(e, Math.atan2(e.y - t.y, e.x - t.x)));
+      fx('ring', t.x, t.y, { r: range });
+    } else if (d.hitType === 'projectile') {
+      const a = Math.atan2(target.y - t.y, target.x - t.x);
+      addProjectile({ x: t.x, y: t.y, vx: Math.cos(a) * 6, vy: Math.sin(a) * 6, radius: 4, life: 60, tower: t,
+        color: d.color, onHit: (e, p) => hit(e, Math.atan2(p.vy, p.vx)) });
+    } else if (target && !target.dead && dist(t.x, t.y, target.x, target.y) <= range * 1.25 + target.radius) {
+      hit(target, Math.atan2(target.y - t.y, target.x - t.x));
+    }
+  }
+
+  function updateTower(t) {
+    if (t.mover) { t.x = t.mover.rect[0] + t.offX; t.y = t.mover.rect[1] + t.offY; }
+    if (KD.TowerAI && KD.TowerAI.update) {
+      try { KD.TowerAI.update(t, G.ctx); } catch (err) { console.error('[KD] TowerAI.update failed', err); }
+    }
+    if (t.freeze > 0) { t.freeze--; return; }
+    if (t.stun > 0) { t.stun--; return; }
+    const d = t.def;
+    if (d.hitType === 'none') return;
+    if (t.state === 'idle') {
+      const tgt = pickTarget(t, inRange(t, Game.towerStat(t, 'range')));
+      if (tgt) { t.target = tgt; t.state = 'startup'; t.timer = Game.towerStat(t, 'startup'); t.aim = Math.atan2(tgt.y - t.y, tgt.x - t.x); }
+    } else if (t.state === 'startup') {
+      if (t.target && !t.target.dead) t.aim = Math.atan2(t.target.y - t.y, t.target.x - t.x);
+      if (--t.timer <= 0) {
+        let handled = false;
+        if (KD.TowerAI && KD.TowerAI.fire) {
+          try { handled = !!KD.TowerAI.fire(t, t.target, G.ctx); } catch (err) { console.error('[KD] TowerAI.fire failed', err); }
+        }
+        if (!handled) defaultFire(t, t.target);
+        t.state = 'active'; t.timer = d.active || 4;
+      }
+    } else if (t.state === 'active') {
+      if (--t.timer <= 0) { t.state = 'cooldown'; t.timer = Game.towerStat(t, 'cooldown'); }
+    } else if (t.state === 'cooldown') {
+      if (--t.timer <= 0) { t.state = 'idle'; t.target = null; }
+    }
+  }
+
+  // ---------- projectiles, fx ----------
+  function addProjectile(p) {
+    p = Object.assign({ radius: 4, life: 60, pierce: 1, hitIds: [] }, p);
+    G.projectiles.push(p);
+    return p;
+  }
+  function updateProjectile(p) {
+    p.x += p.vx; p.y += p.vy;
+    if (--p.life <= 0) { p.dead = true; return; }
+    for (const e of G.enemies) {
+      if (e.dead || e.falling || p.hitIds.includes(e.uid)) continue;
+      if (dist(p.x, p.y, e.x, e.y) <= p.radius + e.radius) {
+        p.hitIds.push(e.uid);
+        if (p.onHit) p.onHit(e, p, G.ctx);
+        if (--p.pierce <= 0) { p.dead = true; return; }
+      }
+    }
+  }
+  function fx(name, x, y, o) {
+    o = o || {};
+    if (KD.Render && KD.Render.fx) KD.Render.fx(G, name, x, y, o);
+  }
+  function floatText(s, x, y, color, scale) {
+    G.texts.push({ s, x, y, color: color || '#fff', life: 50, scale: scale || 1 });
+  }
+
+  // ---------- waves ----------
+  Game.startWave = function () {
+    if (!G || G.phase !== 'build' || G.over) return false;
+    const w = G.waves[G.wave];
+    if (!w) return false;
+    G.phase = 'wave';
+    G.waveMods = (w.modifiers || []).map((id) => Object.assign({ id }, (KD.WAVE_MODS && KD.WAVE_MODS[id]) || {}));
+    G.schedule = [];
+    for (const g of w.groups || []) {
+      for (let i = 0; i < g.count; i++) {
+        G.schedule.push({ at: G.frame + (g.delay || 0) + i * (g.spacing || 40), type: g.type, opts: { elite: g.elite, group: g } });
+      }
+    }
+    G.schedule.sort((a, b) => a.at - b.at);
+    KD.emit('waveStart', { wave: G.wave + 1, total: G.waves.length, def: w });
+    storyEvent('waveStart', { wave: G.wave + 1, total: G.waves.length, def: w });
+    return true;
+  };
+
+  function endWave() {
+    G.phase = 'build';
+    const w = G.wave;
+    G.wave++;
+    const bonus = 20 + 5 * w;
+    const interest = Math.floor(G.coins * G.mods.interestRate);
+    G.coins += bonus + interest;
+    floatText('Wave clear +' + (bonus + interest), KD.W / 2, 80, '#90f1ef', 1.4);
+    KD.emit('waveEnd', { wave: w + 1, total: G.waves.length, bonus, interest });
+    if (G.wave >= G.waves.length) { endRun(true); return; }
+    if (window.Progress && Progress.saveRunState) {
+      try { Progress.saveRunState(Game.snapshot()); } catch (err) { console.error(err); }
+    }
+    if (KD.settings.autoStart) G.autoTimer = 180;
+  }
+
+  function endRun(won) {
+    if (G.over) return;
+    G.over = true; G.won = won; G.phase = 'over';
+    const summary = {
+      arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds,
+      wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
+      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won,
+      timeMs: Math.round(performance.now() - G.startTime),
+    };
+    G.summary = summary;
+    if (window.Progress && Progress.clearRunState) { try { Progress.clearRunState(); } catch (e) { /* ignore */ } }
+    KD.emit('runEnd', summary);
+    storyEvent('runEnd', { won, arenaId: G.arenaId, stocksLeft: Math.max(0, G.stocks),
+      stats: { kos: G.kos, pitKOs: G.pitKOs, shieldBreaks: G.shieldBreaks, stocksLost: G.stocksLost } });
+    if (KD.UI) KD.UI.onRunEnd(G, summary);
+  }
+  Game.quit = function () { if (G && !G.over) { G.over = true; G.phase = 'over'; } };
+
+  // ---------- save/restore mid-run ----------
+  Game.snapshot = function () {
+    return {
+      v: 1, arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds,
+      wave: G.wave, coins: G.coins, stocks: G.stocks, stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs,
+      towers: G.towers.map((t) => ({ type: t.type, x: t.x, y: t.y, level: t.level, mult: t.mult, data: t.data, targeting: t.targeting, spent: t.spent })),
+    };
+  };
+  function restore(s) {
+    Object.assign(G, { wave: s.wave || 0, coins: s.coins, stocks: s.stocks, stocksLost: s.stocksLost || 0, kos: s.kos || 0, bossKOs: s.bossKOs || 0 });
+    (s.towers || []).forEach((o) => {
+      if (!KD.TOWERS[o.type]) return;
+      const t = makeTower(o.type, o.x, o.y);
+      Object.assign(t, { level: o.level || 1, mult: Object.assign(t.mult, o.mult || {}), data: o.data || {}, targeting: o.targeting || 'first', spent: o.spent || 0 });
+    });
+  }
+
+  // ---------- the fixed step ----------
+  Game.step = function () {
+    if (!G || G.over) return;
+    G.frame++;
+    const A = G.arena;
+    for (const m of A.movers) {
+      const t = (Math.sin((G.frame / m.period) * Math.PI * 2) + 1) / 2;
+      const nx = KD.lerp(m.from[0], m.to[0], t), ny = KD.lerp(m.from[1], m.to[1], t);
+      m.dx = nx - m.rect[0]; m.dy = ny - m.rect[1];
+      m.rect[0] = nx; m.rect[1] = ny;
+    }
+    if (A.tempPits.length) A.tempPits = A.tempPits.filter((p) => p.until > G.frame);
+    if (G.phase === 'wave') {
+      while (G.schedule.length && G.schedule[0].at <= G.frame) {
+        const s = G.schedule.shift();
+        spawnEnemy(s.type, s.opts);
+      }
+    } else if (G.phase === 'build' && G.autoTimer > 0 && --G.autoTimer === 0) Game.startWave();
+
+    for (const t of G.towers) updateTower(t);
+    for (const e of G.enemies) { updateEnemy(e); if (G.over) return; }
+    for (const p of G.projectiles) updateProjectile(p);
+    G.enemies = G.enemies.filter((e) => !e.dead);
+    G.projectiles = G.projectiles.filter((p) => !p.dead);
+    for (const p of G.particles) { p.x += p.vx; p.y += p.vy; p.vx *= p.drag || 0.94; p.vy *= p.drag || 0.94; p.life--; }
+    G.particles = G.particles.filter((p) => p.life > 0);
+    for (const s of G.texts) { s.y -= 0.6; s.life--; }
+    G.texts = G.texts.filter((s) => s.life > 0);
+    if (G.shake > 0) G.shake *= 0.85;
+    if (G.shake < 0.2) G.shake = 0;
+    if (G.phase === 'wave' && !G.schedule.length && !G.enemies.length) endWave();
+  };
+
+  Game.isRunning = () => !!G && !G.over && !G.paused && !G.blocked && !G.bossKey;
+
+  // ---------- sound (off by default) ----------
+  let actx = null;
+  function sound(freq, dur) {
+    if (!KD.settings.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = freq;
+      g.gain.value = 0.04; g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+    } catch (e) { /* no audio */ }
+  }
+  KD.sound = sound;
+})();
