@@ -21,6 +21,7 @@
   const towerObjs = new Map(), enemyObjs = new Map();
   let ghost = null, ghostType = null, rangeRing = null, baseMesh = null, portal = null;
   const moverMeshes = [];
+  const tempPitMeshes = []; // temporary pits (Spiker craters, arena.addPit)
   const camBase = new (window.THREE ? THREE.Vector3 : Object)();
 
   R.toWorld = (x, y, h) => new THREE.Vector3((x - KD.W / 2) * S, h || 0, (y - KD.H / 2) * S);
@@ -207,6 +208,11 @@
       rock.position.set(Math.cos(ang) * rad, -20 - rng() * 30, Math.sin(ang) * rad * 0.6 - 10);
       arenaGroup.add(rock);
     }
+    // interactive stage elements (src/stage-render.js)
+    if (KD.StageRender && KD.StageRender.build) {
+      try { KD.StageRender.build(THREE, G, R, arenaGroup); } catch (err) { console.error('[KD] StageRender.build failed', err); }
+    }
+    tempPitMeshes.length = 0;
     scene.add(arenaGroup);
     arenaFor = G;
     towerObjs.forEach((o) => scene.remove(o)); towerObjs.clear();
@@ -313,6 +319,27 @@
       if (sh && sh.max) u.bubble.scale.setScalar(0.5 + 0.5 * (sh.hp / sh.max));
     }
     if (u.shadow) u.shadow.visible = !e.falling;
+  }
+
+  // ---------- temporary pits ----------
+  function syncTempPits(G) {
+    const list = G.arena.tempPits || [];
+    while (tempPitMeshes.length < list.length) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: 0x05030a }));
+      m.rotation.x = -Math.PI / 2;
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.08, 24), new THREE.MeshBasicMaterial({ color: 0xffb703, side: THREE.DoubleSide }));
+      m.add(rim); rim.position.z = 0.01;
+      arenaGroup.add(m);
+      tempPitMeshes.push(m);
+    }
+    tempPitMeshes.forEach((m, i) => {
+      const p = list[i];
+      m.visible = !!p;
+      if (!p) return;
+      m.position.copy(R.toWorld(p.x, p.y, 0.09));
+      const left = p.until - G.frame;
+      m.scale.setScalar(p.r * S * Math.min(1, left / 20 + 0.05));
+    });
   }
 
   // ---------- per-frame sync ----------
@@ -451,6 +478,9 @@
         g.fillStyle = '#7ad7ff'; g.fillRect(s.x - w / 2, s.y + 5, w * (e.shield.hp / e.shield.max), 3);
       }
     }
+    if (KD.StageRender && KD.StageRender.overlay) {
+      try { KD.StageRender.overlay(g, G, project); } catch (err) { console.error('[KD] StageRender.overlay failed', err); }
+    }
     // floating text
     for (const t of G.texts) {
       const s = project(t.x, t.y, 3);
@@ -494,7 +524,9 @@
       case 'ko': burst(14, '#ff4d6d', 4, 'dot', 4); add({ kind: 'star', size: 22, color: '#ff4d6d', life: 18, max: 18 }); break;
       case 'blastKO': burst(24, '#ffffff', 7, 'line', 4); add({ kind: 'star', size: 34, color: '#ffe066', life: 24, max: 24 }); break;
       case 'leak': burst(20, '#ff0054', 5, 'dot', 4); break;
-      default: add({ kind: 'star', size: 10, color: (o && o.color) || '#ffffff' });
+      default:
+        if (KD.StageRender && KD.StageRender.fx && KD.StageRender.fx(name, add, burst, o)) break;
+        add({ kind: 'star', size: 10, color: (o && o.color) || '#ffffff' });
     }
   };
 
@@ -506,10 +538,16 @@
     moverMeshes.forEach(({ m, mesh }) => mesh.position.copy(R.toWorld(m.rect[0] + m.rect[2] / 2, m.rect[1] + m.rect[3] / 2, -1.25)));
     if (portal) portal.rotation.x = G.frame * 0.03;
     if (baseMesh) { baseMesh.rotation.y = G.frame * 0.02; baseMesh.position.y = 3.5 + Math.sin(G.frame * 0.05) * 0.4; }
+    syncTempPits(G);
+    if (KD.StageRender && KD.StageRender.animate) {
+      try { KD.StageRender.animate(G, R, camera); } catch (err) { console.error('[KD] StageRender.animate failed', err); }
+    }
     syncTowers(G);
     syncEnemies(G);
     syncGhost(G, ui || {});
     camera.position.copy(camBase);
+    camera.up.set(0, 1, 0);
+    if (KD.StageRender && KD.StageRender.camera) { try { KD.StageRender.camera(G, camera); } catch (err) { /* cosmetic */ } }
     if (G.shake) { camera.position.x += (Math.random() - 0.5) * G.shake * 0.3; camera.position.z += (Math.random() - 0.5) * G.shake * 0.3; }
     renderer.render(scene, camera);
     drawOverlay(G);
