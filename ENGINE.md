@@ -45,14 +45,14 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 - **Enemies** `KD.ENEMIES[id] = {name, weight, speed, radius, coins, color, shape, traits, boss, stocks, scale}`.
   Hooks: `KD.EnemyAI.create(type, ctx, opts)`, `update(e, ctx)`, `modifyHit(e, hit, ctx)`, `onKO(e, ctx)` (true = respawn), `onLeak(e, ctx)` (stocks lost).
   Engine fields: `uid, x, y, vx, vy, pathDist, percent, weight, speed, radius, hitstun, airborne, freeze, stun, shield, stocks, flags, kd {slowMult, weightMult, kbTakenMult, dmgTakenMult, noRecover, launchBoost}, falling, dead, invuln`.
-- **Waves** `KD.WAVES.forArena[arenaId]` or `KD.WAVES.campaign` = `[{id, name, modifiers, groups: [{type, count, spacing, delay, elite}]}]`; `KD.WAVE_MODS[id]` (name shown in HUD; active ones on `ctx.waveMods`).
-- **Story** `KD.Story.onEvent(name, data, done)` for `runStart, waveStart, bossSpawn, runEnd`; the sim is paused until `done()`. `KD.Story.openCampaign(cb)` adds a Campaign button.
+- **Waves** `KD.WAVES.forArena[arenaId]` or `KD.WAVES.campaign` = `[{id, name, modifiers, groups: [{type, count, spacing, delay, elite}]}]`; `KD.WAVE_MODS[id]` (name shown in HUD; active ones on `ctx.waveMods`; the engine reads `towerSlow` (tower timing multiplier) and `fog` (range x0.8, or a number)). Boss and mini-boss groups (`def.boss` / `def.mini`) ignore `countMult`.
+- **Story** `KD.Story.onEvent(name, data, done)` for `runStart, waveStart, bossSpawn, bossPhase, runEnd`; the sim is paused until `done()`. `KD.Story.openCampaign(cb)` adds a Campaign button.
 - **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun`, `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
 - **3D looks** `KD.buildTowerMesh(THREE, t, R)`, `KD.buildEnemyMesh(THREE, e, R)`, `KD.animateTower(obj, t, frame, R)`, `KD.animateEnemy(obj, e, frame, R)`. Use `R.toonMesh(geometry, color)` for cel shading with an ink outline.
 
 ## ctx (world API passed to hooks)
 
-`frame, mods, waveMods, arena, towers, enemies, pathLength, coins, stocks, cfg, rng(), pointAt(d), pathDirAt(d), distToPath(x,y), onGround(x,y), overVoid(x,y), nearestEdgeAngle(x,y), spawn(type, opts), enemiesNear(x,y,r), stunTower(t, frames), hit(e, h), push(e, dx, dy), projectile({x,y,vx,vy,radius,life,pierce,onHit}), spend(n), gain(n), fx(name,x,y,opts), text(str,x,y,color), shake(n)`.
+`bossPhase(phase, enemy)` (fires the story bossPhase event), `frame, mods, waveMods, arena, towers, enemies, pathLength, coins, stocks, cfg, rng(), pointAt(d), pathDirAt(d), distToPath(x,y), onGround(x,y), overVoid(x,y), nearestEdgeAngle(x,y), spawn(type, opts), enemiesNear(x,y,r), stunTower(t, frames), hit(e, h), push(e, dx, dy), projectile({x,y,vx,vy,radius,life,pierce,onHit}), spend(n), gain(n), fx(name,x,y,opts), text(str,x,y,color), shake(n)`.
 `ctx.arena` also has `pathDirAt(enemy|dist)`, `isPit(x,y)`, `addPit(x,y,r,frames)`, `blast {x,y,w,h}`, `plats`, `pits`, `movers`.
 
 ## Events
