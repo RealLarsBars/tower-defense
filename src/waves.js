@@ -31,7 +31,7 @@
     headstart: { name: 'Warmed Up',     icon: '%',  desc: 'Enemies arrive already at 35% but move faster.', enemy: { startPercent: 35, speed: 1.2 }, difficulty: 0 },
     sudden:    { name: 'Sudden Death',  icon: '!',  desc: 'Everyone starts at 80%, fast and heavy. One good hit.', enemy: { startPercent: 80, speed: 1.4, weight: 1.15 }, difficulty: 1 },
     bounty:    { name: 'Bounty',        icon: '$',  desc: 'Double coins, 20% more enemies.', enemy: { coins: 2 }, spawn: { count: 1.2 }, difficulty: 1 },
-    fog:       { name: 'Fog',           icon: '≈',  desc: 'You only see enemies near your towers.', flags: { fog: true }, difficulty: 2 },
+    fog:       { name: 'Fog',           icon: '≈',  desc: 'Strikers can only see 80% as far.', flags: { fog: true }, difficulty: 2 },
     jammed:    { name: 'Static',        icon: '⚡', desc: 'Towers recover 25% slower.', flags: { towerSlow: 1.25 }, difficulty: 2 },
     elite:     { name: 'Elite Squad',   icon: '♛',  desc: 'Each group has a crowned elite: heavier, 3x coins, costs 2 stocks.', spawn: { elites: 1 }, difficulty: 2 },
     stampede:  { name: 'Stampede',      icon: '≡',  desc: 'Enemies come in a tight rush.', spawn: { spacing: 0.45 }, difficulty: 2 },
