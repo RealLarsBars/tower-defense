@@ -1,0 +1,48 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #07070d; overflow: hidden; font-family: "Trebuchet MS", system-ui, sans-serif; color: #eef; }
+#kd-root { position: absolute; left: 50%; top: 50%; width: 1180px; height: 600px; transform-origin: center; display: flex; }
+#kd-stage { position: relative; width: 960px; height: 600px; overflow: hidden; }
+.kd-canvas { position: absolute; inset: 0; width: 960px !important; height: 600px !important; display: block; }
+.kd-overlay { cursor: crosshair; }
+#kd-side { width: 220px; height: 600px; background: #12121f; border-left: 3px solid #0b0b14; padding: 10px; overflow-y: auto; font-size: 13px; }
+#kd-overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 5, 12, 0.72); z-index: 20; }
+#kd-overlay.on { display: flex; }
+.kd-panel { background: #1b1b2e; border: 3px solid #0b0b14; box-shadow: 6px 6px 0 #0b0b14; border-radius: 14px; padding: 22px 28px; min-width: 320px; max-width: 520px; text-align: center; }
+.kd-panel h2 { margin: 0 0 12px; font-size: 28px; }
+.kd-title h1 { margin: 0; font-size: 46px; line-height: 0.95; letter-spacing: 2px; color: #ffd166; text-shadow: 4px 4px 0 #0b0b14; font-style: italic; }
+.kd-title h1 span { color: #ef476f; }
+.kd-sub { color: #aab; margin: 8px 0 16px; }
+.kd-keys { color: #889; font-size: 11px; margin-top: 14px; }
+.kd-label { text-transform: uppercase; font-size: 11px; color: #889; margin: 12px 0 4px; letter-spacing: 1px; }
+.kd-btn { display: inline-block; margin: 4px; padding: 8px 14px; border: 2px solid #0b0b14; border-radius: 8px; background: #3a3a5c; color: #fff; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 2px 2px 0 #0b0b14; }
+.kd-btn:hover:not([disabled]) { background: #4d4d78; }
+.kd-btn[disabled] { opacity: 0.45; cursor: default; }
+.kd-btn.on { background: #ef476f; }
+.kd-big { display: block; width: 100%; margin: 6px 0; font-size: 18px; background: #ef476f; }
+.kd-small { padding: 4px 8px; font-size: 12px; }
+.kd-settings { margin-top: 12px; }
+.kd-hud .kd-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.kd-coins { font-size: 22px; font-weight: 900; color: #ffd166; }
+.kd-coins::before { content: '\25C6 '; font-size: 14px; }
+.kd-stocks { color: #ef476f; font-size: 18px; letter-spacing: 1px; }
+.kd-stocks i { color: #444; font-style: normal; }
+.kd-wave { margin: 6px 0; font-weight: 700; }
+.kd-mods span { display: inline-block; background: #2a2a44; border-radius: 6px; padding: 1px 6px; margin: 0 4px 4px 0; font-size: 11px; color: #9bf6ff; }
+.kd-ctrl .kd-go { flex: 1; margin: 4px 0; background: #06d6a0; color: #0b0b14; }
+.kd-build { margin-top: 8px; display: grid; gap: 4px; }
+.kd-tower { display: grid; grid-template-columns: 16px 1fr auto 14px; gap: 6px; align-items: center; padding: 6px 8px; border: 2px solid #0b0b14; border-radius: 8px; background: #26263d; color: #fff; font: inherit; cursor: pointer; text-align: left; }
+.kd-tower i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #0b0b14; }
+.kd-tower span { color: #ffd166; font-weight: 700; }
+.kd-tower kbd { color: #778; font-size: 10px; }
+.kd-tower.on { background: #ef476f; }
+.kd-tower.poor span { color: #777; }
+.kd-sel { margin-top: 10px; border-top: 2px solid #26263d; padding-top: 8px; }
+.kd-sel h3 { margin: 0 0 4px; }
+.kd-desc, .kd-hint { color: #aab; margin: 4px 0; }
+.kd-stats { font-size: 12px; color: #9bf6ff; margin: 4px 0; }
+.kd-sell { background: #6b2737; }
+.kd-error { padding: 40px; color: #faa; }
+#kd-bosskey { position: fixed; inset: 0; z-index: 1000; display: none; background: #fff; color: #222; font-family: Calibri, Arial, sans-serif; padding: 40px 60px; }
+#kd-bosskey.on { display: block; }
+#kd-bosskey h1 { font-size: 22px; font-weight: normal; border-bottom: 1px solid #ccc; padding-bottom: 8px; }
+#kd-bosskey li { margin: 6px 0; font-size: 14px; }

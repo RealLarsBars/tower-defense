@@ -1,0 +1,65 @@
+# Engine guide
+
+How the core engine works and how feature files plug into it. Everything lives
+on `window.KD`. Plain scripts, no build step: open `index.html` or serve the
+folder.
+
+## Files and load order
+
+`index.html` loads these in order; files marked optional are skipped if missing.
+
+1. `src/engine/core.js`: namespace, event bus, math, knockback formula, arenas, fallback content
+2. `vendor/three.min.js`: Three.js r149 (MIT, see `vendor/THREE-LICENSE`)
+3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`
+4. `src/engine/game.js`: simulation; `src/engine/render.js`: cel-shaded 3D + 2D overlay; `src/engine/ui.js`: HUD, input, pause, boss key, main loop
+
+## Units
+
+- Sim is 2D: a 960x600 field in pixels. Time is in frames at a fixed 60 updates/sec.
+- Rendering maps sim (x, y) to world (x-480, 0, y-300) / 10 with a tilted camera.
+
+## Knockback pipeline (`ctx.hit(enemy, hit)`)
+
+Every attack goes through it. `hit` fields: `damage, baseKb, kbGrowth, angle` (radians),
+`tower, ranged, spike, stun, hitlag, noKb, ignoreArmor, ignoreWeight, ignoreShield,
+shieldDamage, shieldMult, noStale, ko`.
+
+1. Ground towers whiff on airborne enemies (unless `ranged` or `spike`).
+2. `KD.EnemyAI.modifyHit(e, hit, ctx)` may change or block (return null) the hit.
+3. Stale-move decay: each repeat of the same source in the enemy's last 5 hits is -8%.
+4. Shields soak damage; at 0 the enemy is stunned (`shield.breakStun`, default 150). Keep the shield object with `regen: true` to have it come back.
+5. Damage is added to `percent`. `ko: true` KOs instantly. `spike: true` slams an airborne
+   enemy down (falls if over a pit or off stage) or buries a grounded one.
+6. `knockback = ((((p/10 + p*d/20) * 200/(w+100) * 1.4) + 18) * g/100) + b`, then run mods, cap 260.
+7. Super armor (`e.armor` or `e.flags.armor` = knockback threshold) blocks the launch.
+8. Launch speed `kb * 0.12` px/frame, hitstun `floor(kb * 0.4)` frames, hitlag freeze on both sides.
+
+Enemies in hitstun are airborne. When they land off the ground they fall (KO) unless
+`flags.recover > 0` (they drift back, spending one). Leaving the blast bounds is an instant KO.
+
+## Content contracts
+
+- **Towers** `KD.TOWERS[id] = {name, cost, range, startup, active, cooldown, damage, baseKb, kbGrowth, hitType: 'single'|'aoe'|'projectile'|'none', ground, color, radius, desc, onPath}`.
+  Hooks: `KD.TowerAI.update(t, ctx)`, `fire(t, target, ctx)` (return true if handled), `panel(t, ctx) -> {html, onClick}`, `onKO(e, ctx)`; `KD.towers.pickTarget(mode, list, t, ctx)`.
+  Tower fields: `id, type, def, x, y, level, state, timer, target, targeting, data, mult {damage, kb, baseKb, range, startup, cooldown}, spent, aim`.
+- **Enemies** `KD.ENEMIES[id] = {name, weight, speed, radius, coins, color, shape, traits, boss, stocks, scale}`.
+  Hooks: `KD.EnemyAI.create(type, ctx, opts)`, `update(e, ctx)`, `modifyHit(e, hit, ctx)`, `onKO(e, ctx)` (true = respawn), `onLeak(e, ctx)` (stocks lost).
+  Engine fields: `uid, x, y, vx, vy, pathDist, percent, weight, speed, radius, hitstun, airborne, freeze, stun, shield, stocks, flags, kd {slowMult, weightMult, kbTakenMult, dmgTakenMult, noRecover, launchBoost}, falling, dead, invuln`.
+- **Waves** `KD.WAVES.forArena[arenaId]` or `KD.WAVES.campaign` = `[{id, name, modifiers, groups: [{type, count, spacing, delay, elite}]}]`; `KD.WAVE_MODS[id]` (name shown in HUD; active ones on `ctx.waveMods`).
+- **Story** `KD.Story.onEvent(name, data, done)` for `runStart, waveStart, bossSpawn, runEnd`; the sim is paused until `done()`. `KD.Story.openCampaign(cb)` adds a Campaign button.
+- **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun`, `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
+- **3D looks** `KD.buildTowerMesh(THREE, t, R)`, `KD.buildEnemyMesh(THREE, e, R)`, `KD.animateTower(obj, t, frame, R)`, `KD.animateEnemy(obj, e, frame, R)`. Use `R.toonMesh(geometry, color)` for cel shading with an ink outline.
+
+## ctx (world API passed to hooks)
+
+`frame, mods, waveMods, arena, towers, enemies, pathLength, coins, stocks, cfg, rng(), pointAt(d), pathDirAt(d), distToPath(x,y), onGround(x,y), overVoid(x,y), nearestEdgeAngle(x,y), spawn(type, opts), enemiesNear(x,y,r), stunTower(t, frames), hit(e, h), push(e, dx, dy), projectile({x,y,vx,vy,radius,life,pierce,onHit}), spend(n), gain(n), fx(name,x,y,opts), text(str,x,y,color), shake(n)`.
+`ctx.arena` also has `pathDirAt(enemy|dist)`, `isPit(x,y)`, `addPit(x,y,r,frames)`, `blast {x,y,w,h}`, `plats`, `pits`, `movers`.
+
+## Events
+
+`KD.on(name, fn)`: `runStart, waveStart, waveEnd, bossSpawn, enemyKO, leak, towerPlaced, towerSold, runEnd`.
+
+## Controls
+
+Space or P pause, B boss key, N next wave, F speed (1x/2x/3x), 1-9 pick a striker, Esc cancel, X sell,
+right-click cancels. The game pauses itself when the tab is hidden or loses focus.

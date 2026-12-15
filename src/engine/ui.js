@@ -1,0 +1,305 @@
+/* Knockout Defense: UI, input, main loop, pause and boss key. */
+(function () {
+  'use strict';
+  const KD = window.KD;
+  const Game = KD.Game;
+  const UI = (KD.UI = {});
+  const $ = (sel, el) => (el || document).querySelector(sel);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  let root, stage, side, overlayEl, bossEl, mouse = null, lastSideKey = '';
+
+  // ---------- layout ----------
+  function fit() {
+    const sw = window.innerWidth, sh = window.innerHeight;
+    const s = Math.min(sw / root.offsetWidth, sh / root.offsetHeight);
+    root.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+
+  UI.init = function () {
+    root = $('#kd-root');
+    stage = $('#kd-stage');
+    side = $('#kd-side');
+    overlayEl = $('#kd-overlay');
+    bossEl = $('#kd-bosskey');
+    try { KD.Render.init(stage); }
+    catch (err) {
+      stage.innerHTML = '<div class="kd-error">Could not start 3D graphics (WebGL). Try another browser.<br>' + esc(err.message) + '</div>';
+      throw err;
+    }
+    window.addEventListener('resize', fit);
+    fit();
+    bindInput();
+    requestAnimationFrame(loop);
+    UI.title();
+  };
+
+  // ---------- screens ----------
+  UI.title = function () {
+    Game.quit();
+    side.innerHTML = '';
+    if (window.Progress && Progress.openHub) {
+      Progress.openHub(document.body, { onPlay: (arenaId, difficultyId, mutatorIds) => UI.startRun(arenaId, difficultyId, mutatorIds) });
+      return;
+    }
+    const arenas = Object.values(KD.ARENAS);
+    showOverlay(
+      '<div class="kd-panel kd-title"><h1>KNOCKOUT<br><span>DEFENSE</span></h1>' +
+      '<p class="kd-sub">Build their damage %. Launch them off the stage.</p>' +
+      (KD.Story && KD.Story.openCampaign ? '<button class="kd-btn kd-big" data-act="campaign">Campaign</button>' : '') +
+      '<div class="kd-label">Free play</div>' +
+      arenas.map((a) => '<button class="kd-btn" data-arena="' + a.id + '">' + esc(a.name) + '</button>').join('') +
+      settingsHtml() +
+      '<p class="kd-keys">Space/P pause &middot; B boss key &middot; N next wave &middot; F speed &middot; 1-9 build &middot; Esc cancel</p></div>',
+      (el) => {
+        el.addEventListener('click', (ev) => {
+          const b = ev.target.closest('button');
+          if (!b) return;
+          if (b.dataset.arena) { hideOverlay(); UI.startRun(b.dataset.arena, 'normal', []); }
+          if (b.dataset.act === 'campaign') { hideOverlay(); KD.Story.openCampaign((cfg) => UI.startRun(cfg.arenaId, cfg.difficultyId || 'normal', cfg.mutatorIds || [], { story: cfg, waves: cfg.waves })); }
+          settingsClick(b);
+        });
+      }
+    );
+  };
+
+  function settingsHtml() {
+    const s = KD.settings;
+    return '<div class="kd-settings">' +
+      '<button class="kd-btn kd-small" data-set="sound">Sound: ' + (s.sound ? 'on' : 'off') + '</button>' +
+      '<button class="kd-btn kd-small" data-set="shake">Screen shake: ' + (s.shake ? 'on' : 'off') + '</button>' +
+      '<button class="kd-btn kd-small" data-set="autoStart">Auto next wave: ' + (s.autoStart ? 'on' : 'off') + '</button></div>';
+  }
+  function settingsClick(b) {
+    const k = b.dataset.set;
+    if (!k) return;
+    KD.settings[k] = !KD.settings[k];
+    KD.saveSettings();
+    b.textContent = b.textContent.replace(/: .*/, ': ' + (KD.settings[k] ? 'on' : 'off'));
+  }
+
+  UI.startRun = function (arenaId, difficultyId, mutatorIds, opts) {
+    hideOverlay();
+    const o = Object.assign({}, opts || {});
+    if (!o.resume && window.Progress && Progress.loadRunState) {
+      try {
+        const s = Progress.loadRunState();
+        if (s && s.v === 1 && s.arenaId === arenaId && s.difficultyId === difficultyId) o.resume = s;
+      } catch (e) { /* ignore */ }
+    }
+    Game.start(arenaId, difficultyId, mutatorIds, o);
+  };
+
+  UI.onRunStart = function () { lastSideKey = ''; renderSide(true); };
+
+  UI.onRunEnd = function (G, summary) {
+    const finish = () => {
+      if (window.Progress && Progress.recordRun && Progress.showRunSummary) {
+        let res = null;
+        try { res = Progress.recordRun(summary); } catch (e) { console.error(e); }
+        Progress.showRunSummary(res, () => UI.title());
+        return;
+      }
+      showOverlay(
+        '<div class="kd-panel"><h2>' + (summary.won ? 'Stage clear!' : 'Out of stocks') + '</h2>' +
+        '<p>Waves ' + summary.wavesCleared + '/' + summary.totalWaves + ' &middot; KOs ' + summary.kos + ' &middot; Stocks lost ' + summary.stocksLost + '</p>' +
+        '<button class="kd-btn" data-act="retry">Play again</button><button class="kd-btn" data-act="menu">Menu</button></div>',
+        (el) => el.addEventListener('click', (ev) => {
+          const b = ev.target.closest('button'); if (!b) return;
+          hideOverlay();
+          if (b.dataset.act === 'retry') UI.startRun(G.arenaId, G.difficultyId, G.mutatorIds);
+          else UI.title();
+        })
+      );
+    };
+    // let the story's end scene (if any) finish first
+    const wait = () => (G.blocked ? setTimeout(wait, 200) : finish());
+    setTimeout(wait, 600);
+  };
+
+  // ---------- overlay helpers ----------
+  function showOverlay(html, bind) {
+    overlayEl.innerHTML = html;
+    overlayEl.classList.add('on');
+    if (bind) bind(overlayEl.firstElementChild);
+  }
+  function hideOverlay() { overlayEl.classList.remove('on'); overlayEl.innerHTML = ''; }
+  UI.showOverlay = showOverlay;
+  UI.hideOverlay = hideOverlay;
+
+  // ---------- pause and boss key ----------
+  UI.pause = function (on) {
+    const G = Game.state();
+    if (!G || G.over) return;
+    G.paused = on === undefined ? !G.paused : on;
+    if (G.paused) {
+      showOverlay('<div class="kd-panel"><h2>Paused</h2>' +
+        '<button class="kd-btn kd-big" data-act="resume">Resume</button>' +
+        '<button class="kd-btn" data-act="restart">Restart stage</button>' +
+        '<button class="kd-btn" data-act="quit">Quit to menu</button>' + settingsHtml() + '</div>',
+      (el) => el.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button'); if (!b) return;
+        if (b.dataset.act === 'resume') UI.pause(false);
+        if (b.dataset.act === 'restart') { if (window.Progress && Progress.clearRunState) Progress.clearRunState(); UI.startRun(G.arenaId, G.difficultyId, G.mutatorIds); }
+        if (b.dataset.act === 'quit') { hideOverlay(); UI.title(); }
+        settingsClick(b);
+      }));
+    } else hideOverlay();
+  };
+
+  UI.bossKey = function (on) {
+    const showing = bossEl.classList.contains('on');
+    on = on === undefined ? !showing : on;
+    const G = Game.state();
+    if (on) {
+      if (G && !G.over && !G.paused) UI.pause(true);
+      if (G) G.bossKey = true;
+      bossEl.classList.add('on');
+      document.title = 'Q4 planning notes';
+    } else {
+      bossEl.classList.remove('on');
+      if (G) G.bossKey = false;
+      document.title = 'Knockout Defense';
+    }
+  };
+
+  // ---------- side panel ----------
+  function towerList(G) {
+    return (G.cfg.towers || []).filter((id) => KD.TOWERS[id]);
+  }
+  function renderSide(force) {
+    const G = Game.state();
+    if (!G || G.over) return;
+    const sel = G.selected;
+    const key = [G.coins, G.stocks, G.wave, G.phase, G.speed, G.placing, sel && sel.id, sel && sel.level, sel && sel.targeting, sel && sel.def && sel.def.name, sel && JSON.stringify(sel.data)].join('|');
+    if (!force && key === lastSideKey) return;
+    lastSideKey = key;
+    const w = G.waves[G.wave];
+    const towers = towerList(G);
+    let html = '<div class="kd-hud">' +
+      '<div class="kd-row"><span class="kd-coins">' + Math.floor(G.coins) + '</span><span class="kd-stocks">' + '&#9679;'.repeat(Math.max(0, G.stocks)) + '<i>' + '&#9675;'.repeat(Math.max(0, G.maxStocks - G.stocks)) + '</i></span></div>' +
+      '<div class="kd-wave">Wave ' + Math.min(G.wave + 1, G.waves.length) + ' / ' + G.waves.length + (w && w.name && !/^Wave \d+$/.test(w.name) ? ' &middot; ' + esc(w.name) : '') + '</div>' +
+      (w && w.modifiers && w.modifiers.length ? '<div class="kd-mods">' + w.modifiers.map((m) => '<span>' + esc((KD.WAVE_MODS && KD.WAVE_MODS[m] && KD.WAVE_MODS[m].name) || m) + '</span>').join('') + '</div>' : '') +
+      '<div class="kd-row kd-ctrl">' +
+      '<button class="kd-btn kd-go" data-act="wave" ' + (G.phase !== 'build' ? 'disabled' : '') + '>' + (G.phase === 'build' ? 'Start wave (N)' : 'Fighting...') + '</button>' +
+      '<button class="kd-btn kd-small" data-act="speed">' + G.speed + 'x</button>' +
+      '<button class="kd-btn kd-small" data-act="pause">II</button></div></div>';
+    html += '<div class="kd-build">' + towers.map((id, i) => {
+      const d = KD.TOWERS[id], cost = Game.towerCost(id);
+      return '<button class="kd-tower' + (G.placing === id ? ' on' : '') + (G.coins < cost ? ' poor' : '') + '" data-build="' + id + '" title="' + esc(d.desc || '') + '">' +
+        '<i style="background:' + esc(d.color || '#999') + '"></i><b>' + esc(d.name || id) + '</b><span>' + cost + '</span><kbd>' + (i < 9 ? i + 1 : '') + '</kbd></button>';
+    }).join('') + '</div>';
+    html += '<div class="kd-sel">' + (sel ? selPanel(G, sel) : '<p class="kd-hint">Pick a striker, then click the ground beside the path. Click a striker to upgrade it.</p>') + '</div>';
+    side.innerHTML = html;
+  }
+
+  let panelClick = null;
+  function selPanel(G, t) {
+    panelClick = null;
+    if (KD.TowerAI && KD.TowerAI.panel) {
+      try {
+        const p = KD.TowerAI.panel(t, G.ctx);
+        if (p && p.html) { panelClick = p.onClick; return p.html + '<button class="kd-btn kd-small kd-sell" data-act="sell">Sell (' + Math.floor(t.spent * Math.min(1, G.mods.sellRefund)) + ')</button>'; }
+      } catch (err) { console.error('[KD] TowerAI.panel failed', err); }
+    }
+    const up = Math.round(t.def.cost * 0.75 * t.level * G.mods.costMult);
+    const modes = ['first', 'last', 'percent', 'heavy', 'close'];
+    return '<h3>' + esc(t.def.name) + ' <small>Lv ' + t.level + '</small></h3>' +
+      '<p class="kd-desc">' + esc(t.def.desc || '') + '</p>' +
+      '<div class="kd-stats">Dmg ' + Game.towerStat(t, 'damage').toFixed(1) + ' &middot; KB ' + Math.round(Game.towerStat(t, 'kbGrowth')) + ' &middot; Range ' + Math.round(Game.towerStat(t, 'range')) + '</div>' +
+      '<div class="kd-label">Target</div><div class="kd-modes">' + modes.map((m) => '<button class="kd-btn kd-small' + (t.targeting === m ? ' on' : '') + '" data-target="' + m + '">' + m + '</button>').join('') + '</div>' +
+      (t.level < 3 ? '<button class="kd-btn" data-act="upgrade" ' + (G.coins < up ? 'disabled' : '') + '>Upgrade (' + up + ')</button>' : '<p class="kd-hint">Max level</p>') +
+      '<button class="kd-btn kd-small kd-sell" data-act="sell">Sell (' + Math.floor(t.spent * Math.min(1, G.mods.sellRefund)) + ')</button>';
+  }
+
+  function defaultUpgrade(G, t) {
+    const up = Math.round(t.def.cost * 0.75 * t.level * G.mods.costMult);
+    if (t.level >= 3 || G.coins < up) return;
+    G.coins -= up; t.spent += up; t.level++;
+    t.mult.damage *= 1.2; t.mult.kb *= 1.08; t.mult.cooldown *= 0.9; t.mult.range *= 1.05;
+  }
+
+  function sideClick(ev) {
+    const G = Game.state();
+    if (!G || G.over) return;
+    const b = ev.target.closest('button');
+    if (!b) return;
+    if (b.dataset.build) { G.placing = G.placing === b.dataset.build ? null : b.dataset.build; G.selected = null; }
+    else if (b.dataset.act === 'wave') Game.startWave();
+    else if (b.dataset.act === 'speed') G.speed = G.speed >= 3 ? 1 : G.speed + 1;
+    else if (b.dataset.act === 'pause') UI.pause(true);
+    else if (b.dataset.act === 'sell' && G.selected) Game.sell(G.selected);
+    else if (b.dataset.act === 'upgrade' && G.selected) defaultUpgrade(G, G.selected);
+    else if (b.dataset.target && G.selected && !panelClick) G.selected.targeting = b.dataset.target;
+    else if (panelClick && G.selected) {
+      try { panelClick(b.dataset.kd || ev, G.selected, G.ctx); } catch (err) { console.error('[KD] panel click failed', err); }
+    }
+    renderSide(true);
+  }
+
+  // ---------- input ----------
+  function toSim(ev) {
+    const c = KD.Render.canvas();
+    const r = c.getBoundingClientRect();
+    return KD.Render.screenToSim(ev.clientX - r.left, ev.clientY - r.top, r.width, r.height);
+  }
+  function bindInput() {
+    const c = KD.Render.canvas();
+    c.addEventListener('mousemove', (ev) => { mouse = toSim(ev); });
+    c.addEventListener('mouseleave', () => { mouse = null; });
+    c.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const G = Game.state(); if (G) { G.placing = null; G.selected = null; } });
+    c.addEventListener('click', (ev) => {
+      const G = Game.state();
+      if (!G || G.over) return;
+      const p = toSim(ev);
+      if (!p) return;
+      if (G.placing) {
+        const t = Game.place(G.placing, p.x, p.y);
+        if (t && !ev.shiftKey) G.placing = null;
+      } else {
+        let best = null, bd = 24;
+        for (const t of G.towers) { const d = KD.dist(p.x, p.y, t.x, t.y); if (d < bd) { bd = d; best = t; } }
+        G.selected = best;
+      }
+      renderSide(true);
+    });
+    side.addEventListener('click', sideClick);
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.target && /input|textarea|select/i.test(ev.target.tagName)) return;
+      const k = ev.key.toLowerCase();
+      if (k === 'b') { UI.bossKey(); ev.preventDefault(); return; }
+      if (bossEl.classList.contains('on')) { if (k === 'escape') UI.bossKey(false); return; }
+      const G = Game.state();
+      if (!G || G.over || G.blocked) return;
+      if (k === ' ' || k === 'p') { UI.pause(); ev.preventDefault(); return; }
+      if (G.paused) { if (k === 'escape') UI.pause(false); return; }
+      if (k === 'n' || k === 'enter') Game.startWave();
+      else if (k === 'f') G.speed = G.speed >= 3 ? 1 : G.speed + 1;
+      else if (k === 'escape') { G.placing = null; G.selected = null; }
+      else if (k === 'x' && G.selected) Game.sell(G.selected);
+      else if (/^[1-9]$/.test(k)) { const id = towerList(G)[+k - 1]; if (id) { G.placing = G.placing === id ? null : id; G.selected = null; } }
+      else return;
+      renderSide(true);
+    });
+    // auto-pause when the tab is hidden or the window loses focus
+    document.addEventListener('visibilitychange', () => { if (document.hidden) UI.pause(true); });
+    window.addEventListener('blur', () => UI.pause(true));
+  }
+
+  // ---------- main loop: fixed 60 Hz steps, render every animation frame ----------
+  let last = performance.now(), acc = 0;
+  const STEP = 1000 / KD.FPS;
+  function loop(now) {
+    acc += Math.min(250, now - last);
+    last = now;
+    const G = Game.state();
+    while (acc >= STEP) {
+      acc -= STEP;
+      if (Game.isRunning()) for (let i = 0; i < G.speed && !G.over; i++) Game.step();
+    }
+    KD.Render.draw(G && !G.over ? G : G, { mouse });
+    if (G && !G.over) renderSide(false);
+    requestAnimationFrame(loop);
+  }
+})();
