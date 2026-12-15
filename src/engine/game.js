@@ -90,9 +90,17 @@
     };
   }
 
+  // bosses and mini-bosses are never multiplied by the count multiplier
+  function scaleGroup(countMult) {
+    return (g) => {
+      const d = KD.ENEMIES && KD.ENEMIES[g.type];
+      const fixed = d && (d.boss || d.mini || d.miniBoss);
+      return Object.assign({}, g, { count: fixed ? g.count || 1 : Math.max(1, Math.round((g.count || 1) * countMult)) });
+    };
+  }
   function loadWavesFrom(waves, countMult) {
     return waves.map((w) => Object.assign({}, w, {
-      groups: (w.groups || []).map((g) => Object.assign({}, g, { count: Math.max(1, Math.round((g.count || 1) * countMult)) })),
+      groups: (w.groups || []).map(scaleGroup(countMult)),
     }));
   }
   // opts.waves may be an array of wave objects or just a wave count
@@ -116,7 +124,7 @@
     if (!waves) waves = KD.fallbackWaves(10);
     // deep copy and apply count multiplier
     return waves.map((w) => Object.assign({}, w, {
-      groups: (w.groups || []).map((g) => Object.assign({}, g, { count: Math.max(1, Math.round((g.count || 1) * countMult)) })),
+      groups: (w.groups || []).map(scaleGroup(countMult)),
     }));
   }
 
@@ -466,6 +474,8 @@
     if (d > 3) {
       const s = Math.min(d, spd * 1.2);
       e.x += (dx / d) * s; e.y += (dy / d) * s;
+      // keep making progress while steering back so weak hits can't pin an enemy forever
+      e.pathDist = Math.min(G.path.len, e.pathDist + spd * 0.6);
       if (!onGround(e.x, e.y)) landOffStage(e); // walked off a ledge
     } else {
       e.pathDist += spd;
@@ -505,12 +515,21 @@
   }
 
   // ---------- towers ----------
+  // wave modifier effects on towers: towerSlow (timing multiplier), fog (range x0.8)
+  function waveTowerMods() {
+    let slow = 1, range = 1;
+    for (const w of G.waveMods || []) {
+      if (typeof w.towerSlow === 'number') slow *= w.towerSlow;
+      if (w.fog) range *= typeof w.fog === 'number' ? w.fog : 0.8;
+    }
+    return { slow, range };
+  }
   Game.towerStat = function (t, key) {
-    const d = t.def, M = G.mods, m = t.mult || {};
+    const d = t.def, M = G.mods, m = t.mult || {}, wm = waveTowerMods();
     switch (key) {
-      case 'range': return d.range * num(m.range, 1) * M.rangeMult;
-      case 'startup': return Math.max(1, Math.round(d.startup * num(m.startup, 1) * M.startupMult));
-      case 'cooldown': return Math.max(1, Math.round(d.cooldown * num(m.cooldown, 1) * M.cooldownMult));
+      case 'range': return d.range * num(m.range, 1) * M.rangeMult * wm.range;
+      case 'startup': return Math.max(1, Math.round(d.startup * num(m.startup, 1) * M.startupMult * wm.slow));
+      case 'cooldown': return Math.max(1, Math.round(d.cooldown * num(m.cooldown, 1) * M.cooldownMult * wm.slow));
       case 'damage': return d.damage * num(m.damage, 1);
       case 'kbGrowth': return d.kbGrowth * num(m.kb, 1);
       case 'baseKb': return d.baseKb * num(m.baseKb, 1);
@@ -679,6 +698,7 @@
 
   function endWave() {
     G.phase = 'build';
+    G.waveMods = [];
     const w = G.wave;
     G.wave++;
     const bonus = 20 + 5 * w;
