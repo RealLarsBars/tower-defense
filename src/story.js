@@ -13,7 +13,7 @@
 //
 // Campaign menu:
 //   KD.Story.openCampaign(onPick)   shows chapter/stage select; onPick(config)
-//   KD.Story.stageConfig(id)        { stageId, arenaId, theme, waves, enemies, modifiers,
+//   KD.Story.stageConfig(id)        { stageId, arenaId, theme, themeColors, waves, enemies, modifiers,
 //                                     boss, bossData, perks, unlockedTowers, goal, endless }
 //   KD.Story.selectStage(id)        set the stage the next run uses (null = free play, no story)
 //   KD.Story.unlockedTowers()       towers available from campaign progress
@@ -71,7 +71,8 @@
       stageId: s.id,
       title: s.title,
       arenaId: s.arena,
-      theme: s.theme || null,
+      theme: s.theme || s.chapter.theme || null,
+      themeColors: D().themes ? D().themes[s.theme || s.chapter.theme] || null : null,
       waves: s.waves,
       endless: !!s.endless,
       enemies: (s.enemies || []).slice(),
