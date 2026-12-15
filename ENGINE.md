@@ -47,7 +47,7 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
   Engine fields: `uid, x, y, vx, vy, pathDist, percent, weight, speed, radius, hitstun, airborne, freeze, stun, shield, stocks, flags, kd {slowMult, weightMult, kbTakenMult, dmgTakenMult, noRecover, launchBoost}, falling, dead, invuln`.
 - **Waves** `KD.WAVES.forArena[arenaId]` or `KD.WAVES.campaign` = `[{id, name, modifiers, groups: [{type, count, spacing, delay, elite}]}]`; `KD.WAVE_MODS[id]` (name shown in HUD; active ones on `ctx.waveMods`; the engine reads `towerSlow` (tower timing multiplier) and `fog` (range x0.8, or a number)). Boss and mini-boss groups (`def.boss` / `def.mini`) ignore `countMult`.
 - **Story** `KD.Story.onEvent(name, data, done)` for `runStart, waveStart, bossSpawn, bossPhase, runEnd`; the sim is paused until `done()`. `KD.Story.openCampaign(cb)` adds a Campaign button.
-- **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun`, `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
+- **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun` (summary includes `story` and `stageId` for campaign stages), `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
 - **3D looks** `KD.buildTowerMesh(THREE, t, R)`, `KD.buildEnemyMesh(THREE, e, R)`, `KD.animateTower(obj, t, frame, R)`, `KD.animateEnemy(obj, e, frame, R)`. Use `R.toonMesh(geometry, color)` for cel shading with an ink outline.
 
 ## ctx (world API passed to hooks)
