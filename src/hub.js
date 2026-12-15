@@ -4,7 +4,8 @@
  *
  * Progress.openHub(parent, {
  *   onPlay(arenaId, difficultyId, mutatorIds),  // start a new run
- *   onResume(runState),                          // optional: shown when a saved run exists
+ *   onResume(runState),                          // optional; default re-calls onPlay with the saved arena
+ *   onCampaign(),                                // optional; default opens KD.Story.openCampaign
  *   tabs: [{ id, name, render(el) }]             // optional extra tabs (e.g. story)
  * })
  */
@@ -285,12 +286,27 @@
       bar.appendChild(h('div', { class: 'info', html: '<b>' + arena.name + '</b> · ' + cfg.stocks + ' stocks · rewards <b>×' +
         cfg.rewardMult.toFixed(2) + '</b>' }));
       var saved = P.loadRunState();
-      if (saved && opts.onResume) {
-        bar.appendChild(h('button', { class: 'kdh-btn alt', text: 'Continue run', onclick: function () {
-          closeHub(); opts.onResume(saved);
+      var savedArena = saved && P.ARENAS.filter(function (a) { return a.id === saved.arenaId; })[0];
+      var story = global.KD && global.KD.Story && global.KD.Story.openCampaign;
+      if (opts.onCampaign || story) {
+        bar.appendChild(h('button', { class: 'kdh-btn alt', text: 'Story campaign', onclick: function () {
+          closeHub();
+          if (opts.onCampaign) opts.onCampaign();
+          else global.KD.Story.openCampaign(function (cfg) {
+            global.KD.UI.startRun(cfg.arenaId, cfg.difficultyId || 'normal', cfg.mutatorIds || [], { story: cfg, waves: cfg.waves });
+          });
         } }));
       }
-      bar.appendChild(h('button', { class: 'kdh-btn', text: saved && opts.onResume ? 'New run' : 'Start run', onclick: function () {
+      if (saved && savedArena) {
+        // The engine resumes automatically when a run starts on the saved arena and difficulty.
+        bar.appendChild(h('button', { class: 'kdh-btn alt', title: savedArena.name + (saved.wave ? ', wave ' + saved.wave : ''),
+          text: 'Continue run', onclick: function () {
+            closeHub();
+            if (opts.onResume) opts.onResume(saved);
+            else if (opts.onPlay) opts.onPlay(saved.arenaId, saved.difficultyId, saved.mutatorIds || []);
+          } }));
+      }
+      bar.appendChild(h('button', { class: 'kdh-btn', text: saved ? 'New run' : 'Start run', onclick: function () {
         P.setSetting('lastArena', sel.arena);
         P.setSetting('lastDifficulty', sel.diff);
         P.setSetting('lastMutators', sel.muts.slice());

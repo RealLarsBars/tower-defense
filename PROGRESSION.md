@@ -46,7 +46,8 @@ instead of corrupting the save.
 // Title screen
 Progress.openHub(document.body, {
   onPlay(arenaId, difficultyId, mutatorIds) { startRun(Progress.getRunConfig(arenaId, difficultyId, mutatorIds)); },
-  onResume(state) { resumeRun(state); },          // optional
+  onResume(state) { resumeRun(state); },          // optional, default calls onPlay with the saved arena
+  onCampaign() {},                                // optional, default opens KD.Story.openCampaign
   tabs: [{ id: 'story', name: 'Story', render(el) {} }] // optional extra tabs
 });
 

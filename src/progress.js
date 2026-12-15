@@ -394,8 +394,11 @@
    *   enemy           weightMult, speedMult, countMult, startPercent, armorPercent
    *   mods            see baseMods(); sellRefund and upgradeChoices are additions
    */
+  // The engine and story use 'normal' as their default; treat it as Standard.
+  function diffId(id) { return id === 'normal' || !byId(DIFFICULTIES, id) ? 'standard' : id; }
+
   function getRunConfig(arenaId, difficultyId, mutatorIds) {
-    var diff = byId(DIFFICULTIES, difficultyId) || byId(DIFFICULTIES, 'standard');
+    var diff = byId(DIFFICULTIES, diffId(difficultyId));
     var mods = getModifiers();
     var muts = (mutatorIds || []).filter(function (id) { return isUnlocked('mutator', id); });
     var c = {
@@ -443,7 +446,7 @@
     var s = get();
     var r = {
       arenaId: result.arenaId || 'flat',
-      difficultyId: result.difficultyId || 'standard',
+      difficultyId: diffId(result.difficultyId),
       mutatorIds: result.mutatorIds || [],
       wavesCleared: result.wavesCleared | 0,
       totalWaves: result.totalWaves || 20,
@@ -471,9 +474,9 @@
     }
 
     // Rewards
-    var gearsBase = r.wavesCleared * 4 + r.kos * 0.4 + r.bossKOs * 25 + (r.won ? 120 : 0);
+    var gearsBase = 5 + r.wavesCleared * 4 + r.kos * 0.4 + r.bossKOs * 25 + (r.won ? 120 : 0);
     var gears = Math.round(gearsBase * cfg.rewardMult) + newStars * 40;
-    var xp = Math.round((r.wavesCleared * 12 + r.kos * 0.8 + r.bossKOs * 30 + (r.won ? 200 : 0)) * diff.xpMult) + newStars * 60;
+    var xp = Math.round((15 + r.wavesCleared * 12 + r.kos * 0.8 + r.bossKOs * 30 + (r.won ? 200 : 0)) * diff.xpMult) + newStars * 60;
 
     s.gears += gears;
     s.xp += xp;
