@@ -6,7 +6,9 @@
  *   onPlay(arenaId, difficultyId, mutatorIds),  // start a new run
  *   onResume(runState),                          // optional; default re-calls onPlay with the saved arena
  *   onCampaign(),                                // optional; default opens KD.Story.openCampaign
- *   tabs: [{ id, name, render(el) }]             // optional extra tabs (e.g. story)
+ *   tabs: [{ id, name, render(el) }],            // optional extra tabs (e.g. story)
+ *   tab: 'play',                                 // optional tab to open on (play, perks, collection, records)
+ *   onBack()                                     // optional; adds a "Map" button that calls it
  * })
  */
 (function (global) {
@@ -161,7 +163,7 @@
       arena: P.getSetting('lastArena', 'flat'),
       diff: P.getSetting('lastDifficulty', 'standard'),
       muts: (P.getSetting('lastMutators', []) || []).filter(function (id) { return P.isUnlocked('mutator', id); }),
-      tab: 'play'
+      tab: opts.tab || 'play'
     };
     if (!P.isUnlocked('arena', sel.arena)) sel.arena = 'flat';
     if (!P.isUnlocked('difficulty', sel.diff)) sel.diff = 'standard';
@@ -184,6 +186,7 @@
     function renderTop() {
       top.innerHTML = '';
       var ri = P.rankInfo();
+      if (opts.onBack) top.appendChild(h('button', { class: 'kdh-btn alt sm', text: '\u25C0 Map', title: 'Back to the story map', onclick: function () { opts.onBack(); } }));
       top.appendChild(h('div', { class: 'kdh-title', html: 'KNOCKOUT <span>DEFENSE</span>' }));
       top.appendChild(h('div', { class: 'kdh-chip', title: ri.max ? 'Max rank' : fmt(ri.into) + ' / ' + fmt(ri.need) + ' XP' }, [
         'Rank ' + ri.rank,
@@ -300,7 +303,7 @@
       var savedArena = saved && P.ARENAS.filter(function (a) { return a.id === saved.arenaId; })[0];
       var story = global.KD && global.KD.Story && global.KD.Story.openCampaign;
       if (opts.onCampaign || story) {
-        bar.appendChild(h('button', { class: 'kdh-btn alt', text: 'Story campaign', onclick: function () {
+        bar.appendChild(h('button', { class: 'kdh-btn alt', text: opts.onBack ? 'Story map' : 'Story campaign', onclick: function () {
           closeHub();
           if (opts.onCampaign) opts.onCampaign();
           else global.KD.Story.openCampaign(function (cfg) {

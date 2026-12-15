@@ -411,5 +411,8 @@
     flags: () => Object.assign({}, save.flags),
     stars: () => Object.assign({}, save.stars),
     reset() { save = { flags: {}, stars: {}, seen: {} }; persist(); currentId = null; },
+    // Re-read the campaign save (after a save code import writes it).
+    reload() { save = load(); },
+    exportData() { return JSON.parse(JSON.stringify(save)); },
   };
 })();

@@ -600,6 +600,7 @@
 
   // Save codes: "KD1-<base64 json>-<checksum>". Copy one to move progress to
   // another browser or computer. The checksum catches typos and cut-off pastes.
+  var STORY_KEY = 'kd_story_v1';
   function checksum(str) {
     var h = 5381;
     for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
@@ -609,6 +610,9 @@
     var s = get();
     var copy = JSON.parse(JSON.stringify(s));
     copy.history = copy.history.slice(0, 5); // keep codes short
+    // Story campaign progress (src/story.js) rides along so the map carries over too.
+    var ls = storage();
+    try { var st = ls && ls.getItem(STORY_KEY); if (st) copy.storySave = JSON.parse(st); } catch (e) { /* ignore */ }
     var body = btoa(unescape(encodeURIComponent(JSON.stringify(copy))));
     return 'KD1-' + body + '-' + checksum(body);
   }
@@ -621,7 +625,14 @@
     try {
       var data = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
       if (!data || typeof data !== 'object' || typeof data.xp !== 'number') return { ok: false, error: 'Code has no save data.' };
+      var story = data.storySave;
+      delete data.storySave;
       save = migrate(data);
+      if (story && typeof story === 'object') {
+        var ls = storage();
+        try { if (ls) ls.setItem(STORY_KEY, JSON.stringify(story)); } catch (e) { /* ignore */ }
+        if (global.KD && global.KD.Story && global.KD.Story.reload) global.KD.Story.reload();
+      }
       persist();
       emit('change');
       return { ok: true };
@@ -630,6 +641,10 @@
   function resetSave() {
     save = freshSave();
     clearRunState();
+    // "Reset progress" wipes the story campaign and the map too.
+    if (global.KD && global.KD.Story && global.KD.Story.reset) global.KD.Story.reset();
+    var ls = storage();
+    try { if (ls) { ls.removeItem(STORY_KEY); ls.removeItem('kd_overworld_v1'); } } catch (e) { /* ignore */ }
     persist();
     emit('change');
   }

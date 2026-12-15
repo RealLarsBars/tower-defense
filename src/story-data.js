@@ -377,6 +377,15 @@
   //   { choice: [ { label, set, lines } ] } player picks; sets flag(s), plays lines
   //   { bark: true } at top of scene        non-blocking toast (wave barks)
   const scenes = {
+    // ---------------- Overworld (first time the map opens) ----------------
+    ow_intro: [
+      { narrate: 'The Ringworks: eight arenas floating over the Underdraft, strung together by old cable bridges.' },
+      { who: 'tilly', text: 'That\'s the whole circuit, rookie. Eight worlds, and every one of them has been dark for ten years.' },
+      { who: 'pip', text: 'And now they\'re lit up again! And full of Driftborn! Which is bad! But also exciting!' },
+      { who: 'tilly', text: 'We start at Breakwater Plaza. Hold a stage and the next bridge lights up. Walk over, fight, repeat.' },
+      { who: 'tilly', text: 'Free play and your perks are on the board to the right if you want to train. Now get moving.' },
+    ],
+
     // ---------------- World 1 ----------------
     w1s1_intro: [
       { narrate: 'Ten years ago the Ringworks League shut down. Its floating arenas went dark, tethered over the Underdraft, the endless fall beneath the world.' },

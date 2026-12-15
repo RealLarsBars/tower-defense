@@ -35,13 +35,58 @@
   };
 
   // ---------- screens ----------
-  UI.title = function () {
+  // The game opens on the story overworld (src/overworld.js). Free play, perks,
+  // records and save codes live in the hub (src/hub.js), reached from the map.
+  // After a run you go back to where you came from: story runs to the map,
+  // free-play runs to the hub.
+  let lastMode = 'map';
+  const hasMap = () => !!(KD.Overworld && KD.Story && KD.StoryData);
+  const hasHub = () => !!(window.Progress && Progress.openHub);
+
+  UI.title = function (mode) {
     Game.quit();
     side.innerHTML = '';
-    if (window.Progress && Progress.openHub) {
-      Progress.openHub(document.body, { onPlay: (arenaId, difficultyId, mutatorIds) => UI.startRun(arenaId, difficultyId, mutatorIds) });
-      return;
-    }
+    hideOverlay();
+    mode = mode || lastMode;
+    if (mode === 'hub' && UI.openHub('play')) return;
+    if (UI.openMap()) return;
+    if (UI.openHub('play')) return;
+    legacyTitle();
+  };
+
+  UI.openMap = function () {
+    if (!hasMap()) return false;
+    if (hasHub() && Progress.closeHub) Progress.closeHub();
+    lastMode = 'map';
+    return KD.Overworld.open({
+      onPlayStage: UI.playStage,
+      onFreePlay: () => UI.openHub('play'),
+      onHub: (tab) => UI.openHub(tab),
+    });
+  };
+
+  UI.openHub = function (tab) {
+    if (!hasHub()) return false;
+    if (KD.Overworld) KD.Overworld.close();
+    const back = hasMap() ? () => { Progress.closeHub(); UI.title('map'); } : null;
+    Progress.openHub(document.body, {
+      tab: tab || 'play',
+      onBack: back,
+      onCampaign: back || undefined,
+      onPlay: (arenaId, difficultyId, mutatorIds) => UI.startRun(arenaId, difficultyId, mutatorIds),
+    });
+    return true;
+  };
+
+  UI.playStage = function (stageId) {
+    KD.Story.selectStage(stageId);
+    const cfg = KD.Story.stageConfig(stageId);
+    if (!cfg) return;
+    UI.startRun(cfg.arenaId, cfg.difficultyId || 'normal', cfg.mutatorIds || [], { story: cfg, waves: cfg.waves });
+  };
+
+  // Old title card, only used when neither the map nor the hub is loaded.
+  function legacyTitle() {
     const arenas = Object.values(KD.ARENAS);
     showOverlay(
       '<div class="kd-panel kd-title"><h1>KNOCKOUT<br><span>DEFENSE</span></h1>' +
@@ -61,7 +106,7 @@
         });
       }
     );
-  };
+  }
 
   function settingsHtml() {
     const s = KD.settings;
@@ -77,14 +122,21 @@
     KD.saveSettings();
     b.textContent = b.textContent.replace(/: .*/, ': ' + (KD.settings[k] ? 'on' : 'off'));
   }
+  UI.settingsHtml = settingsHtml;
+  UI.settingsClick = settingsClick;
 
   UI.startRun = function (arenaId, difficultyId, mutatorIds, opts) {
     hideOverlay();
+    if (KD.Overworld) KD.Overworld.close();
     const o = Object.assign({}, opts || {});
+    const stageId = (o.story && o.story.stageId) || null;
+    // Story hooks follow the stage being played; free play has none.
+    if (KD.Story && KD.Story.selectStage) KD.Story.selectStage(stageId);
+    lastMode = stageId || !hasHub() ? 'map' : 'hub';
     if (!o.resume && window.Progress && Progress.loadRunState) {
       try {
         const s = Progress.loadRunState();
-        if (s && s.v === 1 && s.arenaId === arenaId && s.difficultyId === difficultyId) o.resume = s;
+        if (s && s.v === 1 && (stageId ? s.stageId === stageId : !s.stageId && s.arenaId === arenaId && s.difficultyId === difficultyId)) o.resume = s;
       } catch (e) { /* ignore */ }
     }
     Game.start(arenaId, difficultyId, mutatorIds, o);
@@ -107,7 +159,7 @@
         (el) => el.addEventListener('click', (ev) => {
           const b = ev.target.closest('button'); if (!b) return;
           hideOverlay();
-          if (b.dataset.act === 'retry') UI.startRun(G.arenaId, G.difficultyId, G.mutatorIds);
+          if (b.dataset.act === 'retry') UI.startRun(G.arenaId, G.difficultyId, G.mutatorIds, runOpts(G));
           else UI.title();
         })
       );
@@ -116,6 +168,13 @@
     const wait = () => (G.blocked ? setTimeout(wait, 200) : finish());
     setTimeout(wait, 600);
   };
+
+  // Same stage again (keeps story stages story stages).
+  function runOpts(G) {
+    if (!G.story) return {};
+    const cfg = KD.Story && KD.Story.stageConfig ? KD.Story.stageConfig(G.story.stageId) || G.story : G.story;
+    return { story: cfg, waves: cfg.waves };
+  }
 
   // ---------- overlay helpers ----------
   function showOverlay(html, bind) {
@@ -136,11 +195,11 @@
       showOverlay('<div class="kd-panel"><h2>Paused</h2>' +
         '<button class="kd-btn kd-big" data-act="resume">Resume</button>' +
         '<button class="kd-btn" data-act="restart">Restart stage</button>' +
-        '<button class="kd-btn" data-act="quit">Quit to menu</button>' + settingsHtml() + '</div>',
+        '<button class="kd-btn" data-act="quit">' + (G.story && hasMap() ? 'Back to the map' : 'Quit to menu') + '</button>' + settingsHtml() + '</div>',
       (el) => el.addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
         if (b.dataset.act === 'resume') UI.pause(false);
-        if (b.dataset.act === 'restart') { if (window.Progress && Progress.clearRunState) Progress.clearRunState(); UI.startRun(G.arenaId, G.difficultyId, G.mutatorIds); }
+        if (b.dataset.act === 'restart') { if (window.Progress && Progress.clearRunState) Progress.clearRunState(); UI.startRun(G.arenaId, G.difficultyId, G.mutatorIds, runOpts(G)); }
         if (b.dataset.act === 'quit') { hideOverlay(); UI.title(); }
         settingsClick(b);
       }));
