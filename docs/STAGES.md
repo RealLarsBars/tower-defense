@@ -9,6 +9,8 @@ Code: `src/stages.js` (arenas, element logic, modifiers, engine hooks),
 `src/stage-render.js` (cel-shaded 3D pieces, 2D telegraphs and particles).
 Test: `node tests/stages.test.js`.
 
+![The 8 worlds](stages-overview.jpg)
+
 ## The worlds
 
 | # | World (arena id) | Stage elements | Tower combos |
