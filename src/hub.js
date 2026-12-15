@@ -214,6 +214,7 @@
       renderTop();
       renderTabs();
       body.innerHTML = '';
+      body.className = 'kdh-body';
       bar.innerHTML = '';
       bar.style.display = sel.tab === 'play' ? '' : 'none';
       var t = TABS.filter(function (x) { return x.id === sel.tab; })[0] || TABS[0];
@@ -332,6 +333,7 @@
 
     // ---- Perks tab
     function renderPerks(el) {
+      if (P.renderPerkTree) { P.renderPerkTree(el, { rerender: render, toast: toast }); return; }
       var spent = s.gearsSpent;
       el.appendChild(h('div', { style: 'display:flex;align-items:center;gap:12px;margin-bottom:12px' }, [
         h('div', { style: 'color:#9aa3b8;margin-right:auto', html: 'Spend <b style="color:#fff">⚙ Gears</b> from runs on permanent perks. Respec is free.' }),
@@ -370,7 +372,9 @@
       var g = h('div', { class: 'kdh-grid' });
       P.TOWERS.forEach(function (t) {
         var open = P.isUnlocked('tower', t.id);
-        g.appendChild(h('div', { class: 'kdh-card' + (open ? '' : ' lock'), style: 'cursor:default' }, [
+        var tc = (global.KD && global.KD.TOWERS && global.KD.TOWERS[t.id] && global.KD.TOWERS[t.id].color) || '#ef476f';
+        g.appendChild(h('div', { class: 'kdh-card kdh-tcard' + (open ? '' : ' lock'), style: 'cursor:default;--c1:' + tc }, [
+          P.perkIcon ? h('div', { class: 'kdh-ticon', html: P.perkIcon(t.id) }) : null,
           h('div', { class: 'nm', text: (open ? '' : '🔒 ') + t.name }),
           h('div', { class: 'sm', text: open ? t.blurb : P.unlockText('tower', t.id) })
         ]));
@@ -383,6 +387,7 @@
       P.CHALLENGES.forEach(function (c) {
         var ok = !!s.challenges[c.id];
         list.appendChild(h('div', { class: 'kdh-li ' + (ok ? 'done' : 'todo') }, [
+          P.perkIcon ? h('div', { class: 'kdh-licon', html: P.perkIcon('trophy') }) : null,
           h('div', {}, [h('div', { class: 'nm', text: (ok ? '✔ ' : '') + c.name }), h('div', { class: 'sm', text: c.desc })]),
           h('div', { class: 'rt', style: 'color:' + (ok ? '#5ee6a8' : '#ffd166'), text: c.gears ? '⚙ ' + c.gears : 'Bragging rights' })
         ]));
@@ -398,6 +403,7 @@
       var rl = h('div', { class: 'kdh-list' }), cur = P.rank();
       road.forEach(function (x) {
         rl.appendChild(h('div', { class: 'kdh-li ' + (cur >= x.r ? 'done' : 'todo') }, [
+          P.perkIcon ? h('div', { class: 'kdh-licon', html: P.perkIcon('medal') }) : null,
           h('div', { class: 'nm', text: 'Rank ' + x.r }), h('div', { class: 'sm', text: x.txt })
         ]));
       });
