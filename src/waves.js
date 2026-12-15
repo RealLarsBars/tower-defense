@@ -1,14 +1,16 @@
-// Knockout Defense: waves, wave modifiers, and the endless generator.
+// Knockout Defense: waves, wave modifiers, stage wave sets and endless mode.
 //
-// Engine usage:
-//   const wave = KD.WAVES.get(n, arenaId)       // n is 1-based
-//   const plan = KD.WAVES.expand(wave, rng)     // [{frame, type, elite}] sorted
-//   ctx.mods = wave.modifiers                   // enemies.js reads these
-//   KD.WAVE_MODS[id].flags                      // engine-level effects (fog, towerSlow)
-//   KD.WAVES.preview(wave)                      // [{type, name, count, elite}] for the UI
+// What the engine and story read:
+//   KD.WAVES.campaign            20-wave quick-play run (bosses on 5/10/15/20)
+//   KD.WAVES.forStage[stageId]   wave list for each story stage ('1-1' ... '8-3', 'E-1')
+//   KD.WAVES.generate(n, rng)    endless waves past the end of a list
+//   KD.WAVES.counterWave(w, towerType)   copy of w re-mixed to counter a striker type
+//   KD.WAVE_MODS[id]             wave modifiers (enemy stat changes are applied
+//                                by enemies.js through ctx.waveMods; flags are for the engine)
 //
-// Wave shape: { n, act, name, modifiers: [modId], groups: [group], boss?, mini?, bonus }
-// Group: { type, count, spacing (frames between spawns), delay (frames from wave start), elite? }
+// Wave shape: { n, name, modifiers: [modId], groups: [{type, count, spacing, delay, elite}], boss?, mini? }
+// Groups are already "baked": count/spacing modifiers and elite picks are
+// applied in the data, so the engine can spawn them exactly as listed.
 
 (function () {
   const KD = (window.KD = window.KD || {});
@@ -49,7 +51,7 @@
     { name: 'Heavy Feet', groups: [G('blob', 8, 55), G('brick', 3, 150, 4 * S)] },
     { name: 'The Wall', mini: 'ironclad', groups: [G('blob', 6, 60), G('bouncer', 5, 80, 3 * S), G('ironclad', 1, 0, 7 * S)] },
     { name: 'Shields Up', modifiers: ['bounty'], groups: [G('guard', 4, 110), G('bouncer', 6, 60, 2 * S), G('floater', 5, 80, 6 * S)] },
-    { name: 'Big Bruiser', boss: 'bruiser', groups: [G('blob', 10, 45), G('brick', 2, 200, 3 * S), G('bruiser', 1, 0, 6 * S)] },
+    { name: 'Grumble', boss: 'grumble', groups: [G('blob', 10, 45), G('brick', 2, 200, 3 * S), G('grumble', 1, 0, 6 * S)] },
 
     // Act 2: tricks
     { name: 'Quick Feet', modifiers: ['rush'], groups: [G('sprinter', 8, 60), G('guard', 3, 120, 4 * S)] },
@@ -70,8 +72,9 @@
     { name: 'Stampede', modifiers: ['stampede', 'rush'], groups: [G('blob', 20, 30), G('sprinter', 10, 30, 3 * S), G('brute', 2, 200, 6 * S)] },
     { name: 'Bounce House', mini: 'rubber', modifiers: ['feather', 'elite'], groups: [G('bouncer', 10, 50), G('floater', 8, 60, 2 * S), G('warden', 1, 0, 4 * S), G('rubber', 1, 0, 7 * S)] },
     { name: 'Last Stand', modifiers: ['shielded', 'tough'], groups: [G('armored', 5, 100), G('anchor', 2, 200, S), G('jammer', 2, 200, 3 * S), G('chrome', 5, 90, 5 * S), G('splitter', 5, 90, 7 * S)] },
-    { name: 'The Undefeated', boss: 'champion', groups: [G('guard', 4, 90), G('berserker', 4, 90, 2 * S), G('champion', 1, 0, 5 * S), G('popper', 6, 120, 8 * S)] },
+    { name: 'Marrow Vane', boss: 'vane', groups: [G('guard', 4, 90), G('berserker', 4, 90, 2 * S), G('vane', 1, 0, 5 * S), G('popper', 6, 120, 8 * S)] },
   ].map((w, i) => Object.assign({ n: i + 1, act: Math.floor(i / 5) + 1, modifiers: [], bonus: 10 + i * 3 }, w));
+  // (baked at the bottom of the file once helpers exist)
 
   // -------------------------------------------------------------- endless
   // After the campaign (or in an endless mode), waves come from a budget.
@@ -82,7 +85,7 @@
     ['berserker', 'mole', 'mirror', 'ferry', 'popper', 'jammer', 'chrome', 'regenerator', 'brute'],
   ];
   const MINIS = ['ironclad', 'hive', 'duelist', 'rubber', 'warden'];
-  const BOSSES = [['bruiser'], ['conductor'], ['gale', 'ember'], ['champion']];
+  const BOSSES = [['grumble'], ['sifter'], ['tidecaller'], ['conductor'], ['gardener'], ['auditor'], ['gale', 'ember'], ['rimeback'], ['hollow_ines'], ['vane']];
   const THEMES = [
     { name: 'Rush Hour', prefer: ['sprinter', 'bit', 'bouncer', 'berserker'] },
     { name: 'Iron Parade', prefer: ['brick', 'armored', 'chrome', 'brute', 'anchor'] },
@@ -155,46 +158,249 @@
     return wave;
   }
 
+  // ------------------------------------------------------------- baking
+  // Apply spawn modifiers (count, spacing, elites) to the groups so the data
+  // is final. Bosses and mini-bosses are never multiplied.
+  const isSpecial = (type) => { const d = KD.ENEMIES && KD.ENEMIES[type]; return !!(d && (d.boss || d.mini)); };
+  function bake(wave, rng) {
+    if (wave.baked) return wave;
+    rng = rng || mulberry(hash(String(wave.id || wave.name || '') + wave.n));
+    let countMul = 1, spacingMul = 1, elites = 0;
+    for (const id of wave.modifiers || []) {
+      const sp = (WAVE_MODS[id] && WAVE_MODS[id].spawn) || {};
+      if (sp.count) countMul *= sp.count;
+      if (sp.spacing) spacingMul *= sp.spacing;
+      if (sp.elites) elites += sp.elites;
+    }
+    const groups = [];
+    for (const g of wave.groups) {
+      if (isSpecial(g.type)) { groups.push(Object.assign({}, g)); continue; }
+      let count = Math.max(1, Math.round(g.count * countMul));
+      const spacing = Math.max(12, Math.round(g.spacing * spacingMul));
+      const want = Math.min(count, elites + (typeof g.elite === 'number' ? g.elite : g.elite ? 1 : 0));
+      if (want > 0) {
+        // pull elites out as their own one-enemy groups at random slots
+        const slots = new Set();
+        while (slots.size < want) slots.add(Math.floor(rng() * count));
+        for (const i of slots) groups.push({ type: g.type, count: 1, spacing: 0, delay: g.delay + i * spacing + Math.round(spacing / 2), elite: true });
+        count -= want;
+      }
+      if (count > 0) groups.push({ type: g.type, count, spacing, delay: g.delay });
+    }
+    groups.sort((a, b) => a.delay - b.delay);
+    return Object.assign({}, wave, { groups, baked: true });
+  }
+
+  function hash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
+  // --------------------------------------------------------- story stages
+  // Story stage list (from story-data.js). The story owns names, arenas,
+  // dialogue and stage-level modifiers; this file owns what walks the path.
+  const STAGES = [
+    ['1-1', 4, null, ['blob']],
+    ['1-2', 5, null, ['blob', 'brick', 'bouncer']],
+    ['1-3', 5, 'grumble', ['blob', 'brick', 'bouncer', 'guard']],
+    ['2-1', 5, null, ['blob', 'bouncer', 'guard']],
+    ['2-2', 6, null, ['blob', 'brick', 'guard', 'floater']],
+    ['2-3', 6, 'sifter', ['floater', 'bouncer', 'guard', 'brick']],
+    ['3-1', 6, null, ['guard', 'floater', 'bouncer', 'blob']],
+    ['3-2', 6, null, ['armored', 'brick', 'guard', 'floater']],
+    ['3-3', 7, 'tidecaller', ['armored', 'guard', 'floater', 'bouncer', 'brick']],
+    ['4-1', 6, null, ['blob', 'floater', 'bouncer', 'guard']],
+    ['4-2', 7, null, ['brick', 'armored', 'floater', 'guard', 'bouncer']],
+    ['4-3', 7, 'gardener', ['blob', 'brick', 'floater', 'guard', 'armored']],
+    ['5-1', 7, null, ['guard', 'bouncer', 'armored', 'floater', 'blob']],
+    ['5-2', 7, null, ['bouncer', 'floater', 'brick', 'guard', 'armored']],
+    ['5-3', 8, 'auditor', ['guard', 'armored', 'brick', 'bouncer', 'floater']],
+    ['6-1', 7, null, ['blob', 'brick', 'bouncer', 'guard', 'floater']],
+    ['6-2', 7, null, ['armored', 'guard', 'floater', 'bouncer', 'brick']],
+    ['6-3', 8, 'rimeback', ['brick', 'armored', 'guard', 'floater', 'bouncer']],
+    ['7-1', 8, null, ['blob', 'brick', 'bouncer', 'guard', 'floater', 'armored']],
+    ['7-2', 8, null, ['floater', 'armored', 'guard', 'bouncer', 'brick']],
+    ['7-3', 9, 'hollow_ines', ['guard', 'armored', 'floater', 'bouncer', 'brick', 'blob']],
+    ['8-1', 9, null, ['blob', 'brick', 'bouncer', 'guard', 'floater', 'armored']],
+    ['8-2', 9, null, ['armored', 'guard', 'floater', 'brick', 'bouncer']],
+    ['8-3', 10, 'vane', ['blob', 'brick', 'bouncer', 'guard', 'floater', 'armored']],
+  ];
+  // New enemies this file adds on top of the story's lists, one per stage,
+  // so every stage has something you haven't seen yet.
+  const DEBUTS = {
+    '1-1': 'bit', '1-2': 'sprinter', '1-3': 'popper',
+    '2-1': 'splitter', '2-2': 'mole', '2-3': 'ferry',
+    '3-1': 'mirror', '3-2': 'mender', '3-3': 'anchor',
+    '4-1': 'regenerator', '4-2': 'shade', '4-3': 'berserker',
+    '5-1': 'chrome', '5-2': 'jammer', '5-3': null,
+    '6-1': 'brute', '6-2': null, '6-3': null,
+  };
+  // Mini-bosses and guest bosses in the middle stage of each world.
+  const STAGE_MINIS = {
+    '2-2': 'hive', '3-2': 'warden', '4-2': 'duelist', '5-2': 'rubber',
+    '6-2': 'ironclad', '7-2': ['gale', 'ember'], '8-2': 'conductor',
+  };
+  // Story stage modifiers that overlap ours, so we don't double up.
+  const STORY_OVERLAP = { low_gravity: ['feather', 'heavy'], fog: ['fog'], stale_harsh: [], ice: ['feather'], budget_tight: ['bounty'] };
+  const STAGE_MODS = {
+    '2-2': ['budget_tight'], '4-1': ['vines'], '4-2': ['falling_glass'], '5-1': ['lightning'], '5-2': ['wind_shifting'],
+    '5-3': ['stale_harsh'], '6-1': ['ice'], '6-2': ['ice'], '6-3': ['ice'], '7-1': ['low_gravity'], '7-2': ['low_gravity', 'fog'],
+    '7-3': ['low_gravity'], '8-1': ['low_gravity'], '8-2': ['low_gravity'], '8-3': ['low_gravity'],
+  };
+
+  const WAVE_NAMES = {
+    open: ['Warm-Up', 'First Bell', 'Opening Round', 'Feeling Out'],
+    mid: ['Pressure', 'Crossfire', 'Mixed Bag', 'Pile-Up', 'Second Round', 'Momentum', 'Scramble'],
+    late: ['Last Push', 'Final Bell', 'Overtime', 'All In'],
+  };
+
+  function plural(name) {
+    if (/ed$/.test(name)) return name + ' Squad';
+    if (/[^aeiou]y$/.test(name)) return name.slice(0, -1) + 'ies';
+    if (/s$/.test(name)) return name + ' Rush';
+    return name + 's';
+  }
+
+  function buildStage(id, waveCount, boss, storyEnemies, prevPool) {
+    const [w, s] = id.split('-').map(Number);
+    const rng = mulberry(hash('stage' + id));
+    const E = KD.ENEMIES || {};
+    const debut = DEBUTS[id];
+    const pool = Array.from(new Set([].concat(storyEnemies, prevPool, debut ? [debut] : []))).filter((t) => E[t] && !isSpecial(t));
+    const blocked = new Set();
+    for (const m of STAGE_MODS[id] || []) for (const x of STORY_OVERLAP[m] || []) blocked.add(x);
+    const modPool = Object.keys(WAVE_MODS).filter((m) => !blocked.has(m) && !(w < 4 && (m === 'sudden' || m === 'swarm' || m === 'fog')));
+    const mini = STAGE_MINIS[id];
+    const miniWave = mini ? (Array.isArray(mini) ? waveCount : Math.ceil(waveCount * 0.6)) : 0;
+    const waves = [];
+
+    for (let k = 1; k <= waveCount; k++) {
+      const last = k === waveCount;
+      const t = waveCount > 1 ? (k - 1) / (waveCount - 1) : 1;
+      let budget = (8 + 3.6 * (w - 1) + 1.5 * (s - 1)) * (0.7 + 0.9 * t);
+      const wave = { id: id + '-' + k, n: k, stage: id, name: '', modifiers: [], groups: [], bonus: 10 + w * 4 + k * 2 };
+      let delay = 0;
+
+      // the boss wave: a short escort, then the boss
+      if (boss && last) {
+        wave.boss = boss;
+        wave.name = (E[boss] && E[boss].name) || boss;
+        budget *= 0.55;
+      } else if (k === miniWave) {
+        const list = Array.isArray(mini) ? mini : [mini];
+        wave.mini = list[0];
+        wave.name = list.map((m) => (E[m] && E[m].name) || m).join(' and ');
+        budget *= 0.6;
+      }
+
+      // modifiers ramp up with the world
+      const modChance = w < 2 ? 0 : w < 4 ? (k % 3 === 0 ? 0.8 : 0.1) : w < 7 ? 0.5 : 0.85;
+      if (!(boss && last && w < 7) && rng() < modChance) {
+        wave.modifiers.push(pick(rng, modPool));
+        if (w >= 7 && rng() < 0.35) { const m2 = pick(rng, modPool); if (!wave.modifiers.includes(m2)) wave.modifiers.push(m2); }
+      }
+      const modDiff = wave.modifiers.reduce((a, m) => a + (WAVE_MODS[m].difficulty || 0), 0);
+      budget *= 1 - Math.min(0.3, modDiff * 0.05);
+
+      // the debut enemy shows up alone on wave 2 (or 1 in short stages), then mixes in
+      const groupsWanted = Math.min(4, 1 + Math.floor((w + k) / 3));
+      const picks = [];
+      if (debut && k === Math.min(2, waveCount)) picks.push(debut);
+      while (picks.length < groupsWanted) {
+        // favour the story's enemies for this stage and recent debuts
+        const r = rng();
+        const src = r < 0.5 ? storyEnemies : r < 0.75 && debut ? [debut] : pool;
+        const type = pick(rng, src.filter((x) => E[x]));
+        if (!picks.includes(type) || pool.length <= picks.length) picks.push(type);
+      }
+      picks.forEach((type, gi) => {
+        const cost = (E[type] && E[type].threat) || 1;
+        const share = gi === picks.length - 1 ? budget : budget * (0.35 + rng() * 0.3);
+        const count = Math.max(1, Math.min(20, Math.round(share / cost)));
+        budget -= count * cost;
+        const spacing = Math.round(Math.max(26, 34 + cost * 16 - w * 2) * (0.85 + rng() * 0.3));
+        wave.groups.push(G(type, count, spacing, delay));
+        delay += Math.round(count * spacing * (0.4 + rng() * 0.25));
+      });
+      if (wave.boss) {
+        const set = BOSSES.find((b) => b[0] === boss) || [boss];
+        set.forEach((b, i) => wave.groups.push(G(b, 1, 0, Math.max(4 * S, delay * 0.6) + i * 40)));
+      } else if (wave.mini) {
+        const list = Array.isArray(mini) ? mini : [mini];
+        list.forEach((m, i) => wave.groups.push(G(m, 1, 0, Math.max(4 * S, delay * 0.5) + i * 40)));
+      }
+      if (!wave.name) {
+        const bucket = k === 1 ? 'open' : last ? 'late' : 'mid';
+        const main = E[picks[picks.length - 1]];
+        wave.name = rng() < 0.5 && main ? plural(main.name) : pick(rng, WAVE_NAMES[bucket]);
+      }
+      wave.groups.sort((a, b) => a.delay - b.delay);
+      waves.push(bake(wave, rng));
+    }
+    return { waves, pool };
+  }
+
+  const forStage = {};
+  {
+    let pool = [];
+    for (const [id, n, boss, enemies] of STAGES) {
+      const r = buildStage(id, n, boss, enemies, pool);
+      forStage[id] = r.waves;
+      pool = r.pool;
+    }
+    // Epilogue endless stage: the generator, starting easy.
+    forStage['E-1'] = Array.from({ length: 30 }, (_, i) => Object.assign(bake(generate(i + 1)), { stage: 'E-1' }));
+  }
+
+  // ------------------------------------------------------- counter waves
+  // What beats each striker. Used by the Hollow Tactician's story beat
+  // ("changes the next wave to counter your best tower"), and handy for any
+  // adaptive mode.
+  const COUNTERS = {
+    jabber: ['armored', 'chrome', 'brute'],
+    slugger: ['sprinter', 'bouncer', 'guard'],
+    spinner: ['bouncer', 'shade', 'brute'],
+    spiker: ['floater', 'sprinter', 'regenerator'],
+    grabber: ['brute', 'anchor', 'brick'],
+    zapper: ['mirror', 'guard', 'chrome'],
+    gale: ['anchor', 'brick', 'armored'],
+    trapper: ['floater', 'bouncer', 'mole'],
+    tether: ['sprinter', 'shade', 'mole'],
+    coach: ['jammer', 'mirror', 'duelist'],
+  };
+  function counterWave(wave, towerType, rng) {
+    const list = (COUNTERS[towerType] || ['armored', 'mirror', 'shade']).filter((t) => KD.ENEMIES && KD.ENEMIES[t] && !isSpecial(t));
+    rng = rng || mulberry(hash(String(wave.id || wave.n) + towerType));
+    const groups = wave.groups.map((g) => {
+      if (isSpecial(g.type) || rng() > 0.5) return Object.assign({}, g);
+      const type = pick(rng, list);
+      const ratio = ((KD.ENEMIES[g.type] && KD.ENEMIES[g.type].threat) || 1) / ((KD.ENEMIES[type] && KD.ENEMIES[type].threat) || 1);
+      return Object.assign({}, g, { type, count: Math.max(1, Math.round(g.count * ratio)) });
+    });
+    return Object.assign({}, wave, { groups, countered: towerType });
+  }
+
   // ----------------------------------------------------------- utilities
-  function get(n, arenaId) {
-    const list = (arenaId && forArena[arenaId]) || campaign;
+  function get(n, listOrStage) {
+    const list = Array.isArray(listOrStage) ? listOrStage : (listOrStage && (forStage[listOrStage] || forArena[listOrStage])) || campaign;
     return n <= list.length ? list[n - 1] : generate(n);
   }
 
-  // Flatten a wave into a spawn schedule with modifiers applied.
-  function expand(wave, rng) {
-    rng = rng || mulberry(wave.n * 31 + 7);
-    let countMul = 1, spacingMul = 1, elites = 0;
-    for (const id of wave.modifiers || []) {
-      const s = (WAVE_MODS[id] && WAVE_MODS[id].spawn) || {};
-      if (s.count) countMul *= s.count;
-      if (s.spacing) spacingMul *= s.spacing;
-      if (s.elites) elites += s.elites;
-    }
+  // Flatten a wave into a spawn schedule: [{frame, type, elite}] sorted.
+  function expand(wave) {
+    const w = bake(wave);
     const out = [];
-    for (const g of wave.groups) {
-      const E = KD.ENEMIES && KD.ENEMIES[g.type];
-      const special = E && (E.boss || E.mini);
-      const count = special ? g.count : Math.max(1, Math.round(g.count * countMul));
-      const spacing = special ? g.spacing : Math.max(12, Math.round(g.spacing * spacingMul));
-      const eliteIdx = new Set();
-      if (!special) {
-        const want = Math.min(count, elites + (g.elite || 0));
-        while (eliteIdx.size < want) eliteIdx.add(Math.floor(rng() * count));
-      }
-      for (let i = 0; i < count; i++) out.push({ frame: g.delay + i * spacing, type: g.type, elite: eliteIdx.has(i) });
-    }
+    for (const g of w.groups) for (let i = 0; i < g.count; i++) out.push({ frame: g.delay + i * g.spacing, type: g.type, elite: !!g.elite });
     out.sort((a, b) => a.frame - b.frame);
     return out;
   }
 
   function preview(wave) {
-    const sched = expand(wave);
     const map = new Map();
-    for (const s of sched) {
-      const k = s.type;
-      if (!map.has(k)) map.set(k, { type: k, name: (KD.ENEMIES && KD.ENEMIES[k] && KD.ENEMIES[k].name) || k, count: 0, elite: 0 });
-      const r = map.get(k);
+    for (const s of expand(wave)) {
+      if (!map.has(s.type)) map.set(s.type, { type: s.type, name: (KD.ENEMIES && KD.ENEMIES[s.type] && KD.ENEMIES[s.type].name) || s.type, count: 0, elite: 0 });
+      const r = map.get(s.type);
       r.count++;
       if (s.elite) r.elite++;
     }
@@ -211,9 +417,16 @@
     return f;
   }
 
-  // Per-arena campaigns. Same waves everywhere for now; arenas can override.
+  const generateRaw = generate;
+  function generateBaked(n, rng) { return bake(generateRaw(n, rng)); }
+
+  // Arena-specific lists can be added here; the engine falls back to campaign.
   const forArena = {};
+  const bakedCampaign = campaign.map((w) => bake(w));
 
   KD.WAVE_MODS = WAVE_MODS;
-  KD.WAVES = { campaign, forArena, get, generate, expand, preview, flags, mulberry, TIERS, MINIS, BOSSES };
+  KD.WAVES = {
+    campaign: bakedCampaign, forStage, forArena, get, generate: generateBaked, expand, preview, flags,
+    counterWave, bake, mulberry, TIERS, MINIS, BOSSES, STAGES, DEBUTS, COUNTERS,
+  };
 })();

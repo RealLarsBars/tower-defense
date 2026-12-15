@@ -1,36 +1,26 @@
 // Knockout Defense: enemy roster and behaviour.
 //
-// Everything here is data plus small pure-ish hooks. The engine owns movement
-// along the path, knockback physics and rendering order; it calls into
-// KD.EnemyAI at these points:
+// Data plus hooks for the core engine (see ENGINE.md). The engine owns
+// movement, the knockback pipeline, shields, recovery and rendering; this file
+// decides what each enemy does on top of that:
 //
-//   KD.EnemyAI.create(typeId, ctx, opts)  -> new enemy object
-//   KD.EnemyAI.update(e, ctx)             once per frame, before movement
-//   KD.EnemyAI.modifyHit(e, hit, ctx)     before a hit lands; returns the hit
-//                                         (maybe changed) or null if blocked
-//   KD.EnemyAI.afterHit(e, hit, ctx)      after % and knockback are applied
-//   KD.EnemyAI.onKO(e, ctx)               true = enemy respawns (boss stock)
-//   KD.EnemyAI.onLeak(e, ctx)             returns stocks the player loses
+//   KD.EnemyAI.create(typeId, ctx, opts)  new enemy (engine then adds uid, x, y, ...)
+//   KD.EnemyAI.update(e, ctx)             every frame, before the engine moves it
+//   KD.EnemyAI.modifyHit(e, hit, ctx)     before a hit lands; null blocks it
+//   KD.EnemyAI.onKO(e, ctx)               true = boss loses a stock and respawns
+//   KD.EnemyAI.onLeak(e, ctx)             stocks the player loses
 //
-// Hit fields this file reads or sets:
-//   damage, kbGrowth, baseKb, angle, tower, ranged, low   (set by towers)
-//   kbScale      multiply final knockback (default 1)
-//   percentScale multiply % added (default 1)
-//   noStun       true = no hitstun from this hit (super armor)
+// How traits map onto engine fields:
+//   e.speed / e.weight    rewritten each frame (buffs, dashes, rage, burrow)
+//   e.airborne            hops and hovering: ground strikers whiff
+//   e.invuln              fading and burrowing: untargetable and unhittable
+//   e.shield              {hp, max, breakStun, regen}; regrow timer lives here
+//   e.flags.recover       recoveries left (floaters drift back instead of falling)
+//   hit.noKb              percent-based super armor (takes %, no launch)
+//   hit.shieldMult        ranged hits break shields twice as fast
+//   hit.damage            scaled by metal and wave mods
 //
-// Enemy fields the engine should respect:
-//   speed * speedMult   walking speed this frame
-//   weight              effective weight this frame (buffs included)
-//   untargetable        towers can't pick this enemy as a target
-//   invuln              frames of invulnerability (modifyHit already blocks)
-//   removed             take out of play now, no KO reward (e.g. after split)
-//   airborne            mid-jump: hits flagged `low` miss
-//   returning           floater is flying itself home; skip normal return
-//
-// ctx (from the engine): frame, rng(), spawn(type, opts), enemiesNear(x,y,r),
-// stunTower(tower, frames), pointAt(pathDist), pathLength, mods, fx(name,x,y),
-// optional: enemies (array), towersNear(x,y,r), hit(enemy, hit).
-//
+// Wave modifiers come from ctx.waveMods (objects from KD.WAVE_MODS).
 // All designs are original.
 
 (function () {
@@ -66,7 +56,7 @@
     floater: {
       name: 'Floater', weight: 60, speed: 0.8, radius: 11, coins: 4, threat: 2,
       color: '#c9a7f5', shape: 'balloon',
-      traits: { recover: { speed: 3.2 } },
+      traits: { recover: { count: 2 } },
       desc: 'Light, but floats straight back to the path unless you launch it out.',
     },
     armored: {
@@ -189,7 +179,7 @@
     rubber: {
       name: 'Rubber Titan', weight: 120, speed: 0.55, radius: 19, coins: 30, threat: 12,
       color: '#f15bb5', shape: 'blob2', mini: true,
-      traits: { recover: { speed: 4.5 }, jump: { every: 140, air: 40 }, regen: { perSec: 4, delay: 120 }, leakCost: 2 },
+      traits: { recover: { count: 3 }, jump: { every: 140, air: 40 }, regen: { perSec: 4, delay: 120 }, leakCost: 2 },
       desc: 'Mini-boss. Bounces back from anything short of a true finisher.',
     },
     warden: {
@@ -200,15 +190,15 @@
     },
 
     // ---- bosses (stocks + phases: each stock lost moves to the next phase)
-    bruiser: {
-      name: 'Big Bruiser', weight: 200, speed: 0.4, radius: 24, coins: 80, threat: 25,
+    grumble: {
+      name: 'Grumble', weight: 200, speed: 0.4, radius: 24, coins: 80, threat: 25,
       color: '#9d0208', shape: 'square', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Guarded', traits: { shield: { hp: 80, stun: 150 }, armor: { below: 30 } } },
         { name: 'Enraged', speedMult: 1.5, color: '#dc2f02',
           traits: { armor: { below: 50 }, rage: { perPercent: 0.008, max: 2 } } },
       ],
-      desc: 'Boss. Two stocks. Loses the shield and gets angry after the first.',
+      desc: 'Boss of Breakwater Plaza. Two stocks. Loses the shield and gets angry after the first.',
     },
     conductor: {
       name: 'The Conductor', weight: 160, speed: 0.4, radius: 22, coins: 100, threat: 30,
@@ -224,8 +214,8 @@
       name: 'Gale', weight: 110, speed: 0.75, radius: 18, coins: 70, threat: 20,
       color: '#48cae4', shape: 'swirl', boss: true, stocks: 2, leakCost: 3, link: 'twins',
       phases: [
-        { name: 'Breeze', traits: { dash: { every: 160, dur: 35, mult: 3 }, recover: { speed: 3.5 } } },
-        { name: 'Storm', speedMult: 1.3, traits: { dash: { every: 110, dur: 40, mult: 3.4 }, recover: { speed: 4.5 }, fade: { every: 260, dur: 60 } } },
+        { name: 'Breeze', traits: { dash: { every: 160, dur: 35, mult: 3 }, recover: { count: 2 } } },
+        { name: 'Storm', speedMult: 1.3, traits: { dash: { every: 110, dur: 40, mult: 3.4 }, recover: { count: 3 }, fade: { every: 260, dur: 60 } } },
       ],
       enraged: { speedMult: 1.4, traits: { blink: { every: 180, dist: 60 } } },
       desc: 'Boss twin. Fast and slippery. Furious if Ember goes down first.',
@@ -240,18 +230,72 @@
       enraged: { speedMult: 1.3, traits: { shield: { hp: 60, stun: 120 } } },
       desc: 'Boss twin. Heavy and armored. Furious if Gale goes down first.',
     },
-    champion: {
-      name: 'The Undefeated', weight: 190, speed: 0.45, radius: 26, coins: 200, threat: 45,
-      color: '#ffd166', shape: 'crown', boss: true, stocks: 3, leakCost: 4,
+    sifter: {
+      name: 'The Sifter', weight: 150, speed: 0.45, radius: 22, coins: 90, threat: 25,
+      color: '#80ed99', shape: 'jelly', boss: true, stocks: 2, leakCost: 4,
       phases: [
-        { name: 'Iron Form', color: '#adb5bd',
-          traits: { shield: { hp: 120, stun: 150, regrow: 720 }, armor: { below: 40 }, metal: { percentScale: 0.7 } } },
-        { name: 'Storm Form', color: '#4cc9f0', speedMult: 1.6, weight: 130,
-          traits: { counter: { every: 5, stun: 80 }, dash: { every: 140, dur: 35, mult: 3 }, blink: { every: 300, dist: 80 }, recover: { speed: 4 } } },
-        { name: 'Titan Form', color: '#ef476f', weight: 230,
-          traits: { grow: { perSec: 2, max: 320 }, weightAura: { radius: 110, amount: 50 }, spawner: { every: 220, type: 'brick', count: 1 }, armor: { below: 50 } } },
+        { name: 'Drifting', traits: { hover: { downtime: 150 }, spawner: { every: 200, type: 'floater', count: 2 }, recover: { count: 4 } } },
+        { name: 'Churning', speedMult: 1.3, traits: { hover: { downtime: 110 }, spawner: { every: 170, type: 'bouncer', count: 2 }, recover: { count: 4 }, blink: { every: 300, dist: 60 } } },
       ],
-      desc: 'Final boss. Three stocks, three forms. Never been knocked out.',
+      desc: 'Boss of The Sieve. Hovers, so ground strikers whiff. Spike it down, then punish.',
+    },
+    tidecaller: {
+      name: 'Tidecaller Moss', weight: 170, speed: 0.42, radius: 22, coins: 110, threat: 28,
+      color: '#2a9d8f', shape: 'shell', boss: true, stocks: 2, leakCost: 4,
+      phases: [
+        { name: 'Low Tide', traits: { shield: { hp: 70, stun: 150, regrow: 900 }, armor: { below: 30 }, undertow: { every: 480, radius: 220 } } },
+        { name: 'High Tide', speedMult: 1.25, traits: { armor: { below: 45 }, undertow: { every: 330, radius: 300 }, healAura: { every: 240, radius: 110, amount: 15 } } },
+      ],
+      desc: 'Boss of Tidewheel. Its undertow yanks launched allies back onto the stage.',
+    },
+    gardener: {
+      name: 'The Gardener', weight: 190, speed: 0.4, radius: 23, coins: 120, threat: 30,
+      color: '#52b788', shape: 'pot', boss: true, stocks: 2, leakCost: 4,
+      phases: [
+        { name: 'Bloom', traits: { healAura: { every: 30, radius: 120, amount: 1 }, armor: { below: 25 } } },
+        { name: 'Overgrowth', speedMult: 1.2, traits: { healAura: { every: 30, radius: 150, amount: 1.5 }, armor: { below: 35 }, spawner: { every: 240, type: 'regenerator', count: 1 } } },
+      ],
+      desc: 'Boss of the Glasshouse. Everything in its green aura heals 2% a second. Pull them out first.',
+    },
+    auditor: {
+      name: 'The Auditor', weight: 200, speed: 0.42, radius: 23, coins: 130, threat: 32,
+      color: '#adb5bd', shape: 'square', boss: true, stocks: 2, leakCost: 4,
+      phases: [
+        { name: 'Review', traits: { shield: { hp: 80, stun: 150 }, audit: { cut: 0.15 } } },
+        { name: 'Final Notice', speedMult: 1.25, traits: { audit: { cut: 0.15 }, counter: { every: 6, stun: 70 }, armor: { below: 30 } } },
+      ],
+      desc: 'Boss of the Ringworks offices. Each striker type that hits it does 15% less from then on. Rotate.',
+    },
+    rimeback: {
+      name: 'Rimeback', weight: 240, speed: 0.38, radius: 25, coins: 140, threat: 34,
+      color: '#a2d2ff', shape: 'shell', boss: true, stocks: 2, leakCost: 4,
+      phases: [
+        { name: 'Frost', traits: { armor: { below: 40 }, frost: { every: 480, radius: 170, stun: 180 } } },
+        { name: 'Blizzard', speedMult: 1.2, traits: { armor: { below: 50 }, frost: { every: 360, radius: 200, stun: 180 }, spawner: { every: 300, type: 'brick', count: 1 } } },
+      ],
+      desc: 'Boss of the Lift. Very heavy. Its breath freezes nearby strikers for 3 seconds every 8.',
+    },
+    hollow_ines: {
+      name: 'The Hollow Tactician', weight: 160, speed: 0.5, radius: 21, coins: 150, threat: 34,
+      color: '#5a189a', shape: 'cloak', boss: true, stocks: 2, leakCost: 4,
+      phases: [
+        { name: 'Study', traits: { shield: { hp: 60, stun: 120, regrow: 900 }, recover: { count: 2 }, adapt: { every: 300 } } },
+        { name: 'Checkmate', speedMult: 1.3, traits: { recover: { count: 3 }, adapt: { every: 200 }, blink: { every: 260, dist: 60 }, fade: { every: 300, dur: 70 } } },
+      ],
+      desc: 'Boss of the Underdraft gate. Reads your defense: immune to whichever striker hits her most.',
+    },
+    vane: {
+      name: 'Marrow Vane', weight: 200, speed: 0.45, radius: 26, coins: 200, threat: 45,
+      color: '#8e44ad', shape: 'crown', boss: true, stocks: 3, leakCost: 4,
+      phases: [
+        { name: 'The Champion', color: '#adb5bd',
+          traits: { shield: { hp: 120, stun: 150, regrow: 720 }, armor: { below: 40 }, metal: { percentScale: 0.7 } } },
+        { name: 'Second Wind', color: '#4cc9f0', speedMult: 1.6, weight: 140,
+          traits: { counter: { every: 5, stun: 80 }, dash: { every: 140, dur: 35, mult: 3 }, resetOnce: { at: 80 }, blink: { every: 300, dist: 80 } } },
+        { name: 'The Fall', color: '#7b2cbf', weight: 230,
+          traits: { recover: { count: 99 }, grow: { perSec: 2, max: 320 }, weightAura: { radius: 110, amount: 50 }, spawner: { every: 220, type: 'brick', count: 1 }, armor: { below: 50 } } },
+      ],
+      desc: 'Final boss. Three stocks. Shrugs off one beating, and in the last stock only a blast-line KO ends it.',
     },
   };
 
@@ -264,147 +308,141 @@
   }
 
   // ------------------------------------------------------------- helpers
-  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const dist2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
-  const fx = (ctx, name, x, y) => ctx.fx && ctx.fx(name, x, y);
+  const fx = (ctx, name, x, y) => ctx && ctx.fx && ctx.fx(name, x, y);
+  const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+  const isBusy = (e) => e.hitstun > 0 || e.stun > 0 || e.freeze > 0 || e.falling || e.recovering;
 
   function near(ctx, e, r) {
-    if (ctx.enemiesNear) return ctx.enemiesNear(e.x, e.y, r).filter((o) => o !== e && !o.dead);
-    if (ctx.enemies) return ctx.enemies.filter((o) => o !== e && !o.dead && dist2(o, e) <= r * r);
-    return [];
+    const list = ctx.enemiesNear ? ctx.enemiesNear(e.x, e.y, r) : (ctx.enemies || []).filter((o) => d2(o, e) <= r * r);
+    return list.filter((o) => o !== e && !o.dead && !o.falling);
+  }
+  function towersNear(ctx, e, r) {
+    return (ctx.towers || []).filter((t) => d2(t, e) <= r * r);
   }
 
-  // Current traits: base traits, or the boss phase's traits, plus enrage.
-  function traitsOf(e) {
-    return e.traits;
+  // Active wave modifiers as objects. Accepts ctx.waveMods (engine) or an
+  // array of ids (tests, tools).
+  function waveMods(ctx) {
+    const src = (ctx && (ctx.waveMods || (Array.isArray(ctx.mods) ? ctx.mods : null))) || [];
+    return src.map((m) => (typeof m === 'string' ? (KD.WAVE_MODS && KD.WAVE_MODS[m]) || {} : m));
+  }
+  function modMul(ctx, key) {
+    let v = 1;
+    for (const m of waveMods(ctx)) if (m.enemy && m.enemy[key] != null) v *= m.enemy[key];
+    return v;
+  }
+  function modAdd(ctx, key) {
+    let v = 0;
+    for (const m of waveMods(ctx)) if (m.enemy && m.enemy[key] != null) v += m.enemy[key];
+    return v;
   }
 
   function buildTraits(def, phase, enraged) {
-    const t = Object.assign({}, def.phases ? {} : def.traits);
-    if (def.phases) Object.assign(t, def.traits, def.phases[phase].traits);
+    const t = Object.assign({}, def.traits);
+    if (def.phases) Object.assign(t, def.phases[phase].traits);
     if (enraged && def.enraged) Object.assign(t, def.enraged.traits);
     return t;
   }
 
-  function modStat(ctx, key) {
-    let m = 1;
-    const mods = (ctx && ctx.mods) || [];
-    for (const id of mods) {
-      const mod = KD.WAVE_MODS && KD.WAVE_MODS[id];
-      if (mod && mod.enemy && mod.enemy[key] != null) m *= mod.enemy[key];
-    }
-    return m;
-  }
-  function modAdd(ctx, key) {
-    let s = 0;
-    const mods = (ctx && ctx.mods) || [];
-    for (const id of mods) {
-      const mod = KD.WAVE_MODS && KD.WAVE_MODS[id];
-      if (mod && mod.enemy && mod.enemy[key] != null) s += mod.enemy[key];
-    }
-    return s;
-  }
-
+  // Sets traits, colors and base stats for the current phase.
   function applyPhase(e, ctx) {
     const def = e.def;
     const ph = def.phases ? def.phases[e.phase] : null;
-    e.traits = buildTraits(def, e.phase, e.enraged);
+    const t = (e.traits = buildTraits(def, e.phase, e.enraged));
     e.phaseName = ph ? ph.name : null;
     e.color = (ph && ph.color) || def.color;
-    e.baseWeight = ((ph && ph.weight) || def.weight) * modStat(ctx, 'weight') * (e.elite ? 1.35 : 1);
-    e.baseSpeed = def.speed * ((ph && ph.speedMult) || 1) * modStat(ctx, 'speed') *
+    e.baseWeight = ((ph && ph.weight) || def.weight) * modMul(ctx, 'weight') * (e.elite ? 1.35 : 1);
+    e.baseSpeed = def.speed * ((ph && ph.speedMult) || 1) * modMul(ctx, 'speed') *
       (e.enraged && def.enraged ? def.enraged.speedMult || 1 : 1);
-    const sh = e.traits.shield;
     const extra = modAdd(ctx, 'shield');
-    if (sh || extra) {
-      const hp = ((sh && sh.hp) || 0) + extra;
-      e.shield = { hp, max: hp, stun: (sh && sh.stun) || 90, regrow: sh && sh.regrow };
+    if (t.shield || extra) {
+      const hp = ((t.shield && t.shield.hp) || 0) + extra;
+      e.shield = { hp, max: hp, breakStun: (t.shield && t.shield.stun) || 90, regen: !!(t.shield && t.shield.regrow), regrow: t.shield && t.shield.regrow };
     } else e.shield = null;
-    e.weight = e.baseWeight;
-    e.speed = e.baseSpeed;
+    e.flags = e.flags || {};
+    e.flags.recover = t.recover ? t.recover.count : 0;
+    e.flags.hover = !!t.hover;
+    e.resetUsed = false;
+    e.weight = e.baseWeight * (e.cfgWeight || 1);
+    e.speed = e.baseSpeed * (e.cfgSpeed || 1);
   }
 
   // --------------------------------------------------------------- create
+  let nextId = 1;
   function create(typeId, ctx, opts) {
     opts = opts || {};
     const def = ENEMIES[typeId] || ENEMIES.blob;
-    const startPct = modAdd(ctx, 'startPercent');
     const e = {
-      id: (create._n = (create._n || 0) + 1),
-      type: def.id,
-      def,
-      name: def.name,
+      id: nextId++,
+      type: def.id, def, name: def.name,
       pathDist: opts.pathDist || 0,
-      x: 0, y: 0, vx: 0, vy: 0,
-      percent: opts.percent != null ? opts.percent : startPct,
+      percent: modAdd(ctx, 'startPercent'),
       radius: def.radius * (opts.elite ? 1.2 : 1),
-      coins: Math.round(def.coins * modStat(ctx, 'coins') * (opts.elite ? 3 : 1)),
-      stun: 0, freeze: 0, invuln: opts.invuln || 0,
-      airborne: false, untargetable: false, returning: false,
-      removed: false, dead: false,
-      speedMult: 1,
+      coins: Math.round(def.coins * modMul(ctx, 'coins') * (opts.elite ? 3 : 1)),
       stocks: def.stocks || 1,
-      phase: 0,
-      enraged: false,
-      elite: !!opts.elite,
-      boss: !!def.boss, mini: !!def.mini,
-      hits: 0, lastHitFrame: -9999,
-      t: 0, // frames alive
-      seed: Math.random() * 1000,
-      buffs: {},
+      phase: 0, enraged: false,
+      elite: !!opts.elite, boss: !!def.boss, mini: !!def.mini,
+      hits: 0, lastHitFrame: -9999, t: 0,
+      buffs: {}, flags: {}, kd: {},
+      hitstun: 0, stun: 0, freeze: 0, invuln: 0, airborne: false,
     };
     applyPhase(e, ctx);
-    if (ctx && ctx.pointAt) {
-      const p = ctx.pointAt(e.pathDist);
-      e.x = p.x; e.y = p.y;
-    }
+    // The engine pays coins from def.coins; give elites and bounty waves
+    // their own def copy so the payout is right.
+    if (e.coins !== def.coins) e.def = Object.assign(Object.create(def), { coins: e.coins });
+    if (ctx && ctx.pointAt) { const p = ctx.pointAt(e.pathDist); e.x = p.x; e.y = p.y; }
     if (opts.x != null) { e.x = opts.x; e.y = opts.y; }
     return e;
   }
 
-  // buff: a value that lasts a couple of frames unless refreshed by an aura
-  function buff(target, key, value, frame, combine) {
-    const b = target.buffs[key];
-    if (b && b.until >= frame) b.value = combine(b.value, value);
+  // Short-lived buffs that auras refresh every frame.
+  function buff(target, key, value, frame) {
+    const b = target.buffs && target.buffs[key];
+    if (!target.buffs) target.buffs = {};
+    if (b && b.until >= frame) b.value = Math.max(b.value, value);
     else target.buffs[key] = { value, until: frame + 1 };
     target.buffs[key].until = frame + 1;
   }
-  function buffVal(e, key, frame, dflt) {
-    const b = e.buffs[key];
+  const buffVal = (e, key, frame, dflt) => {
+    const b = e.buffs && e.buffs[key];
     return b && b.until >= frame ? b.value : dflt;
-  }
+  };
 
   // --------------------------------------------------------------- update
   function update(e, ctx) {
-    if (e.dead || e.removed) return;
+    if (e.dead || !e.traits) return;
     const f = ctx.frame != null ? ctx.frame : e.t;
     const t = e.traits;
+    // The engine scales speed and weight by run settings after create();
+    // remember that ratio once so per-frame rewrites keep it.
+    if (e.cfgSpeed == null) {
+      e.cfgSpeed = e.baseSpeed ? e.speed / e.baseSpeed : 1;
+      e.cfgWeight = e.baseWeight ? e.weight / e.baseWeight : 1;
+    }
     e.t++;
-    if (e.invuln > 0) e.invuln--;
-    const busy = e.stun > 0 || e.freeze > 0 || e.falling;
-    const every = (n, offset) => (e.t + (offset || 0)) % n === 0;
-
-    // ---- stats from buffs and traits
-    let weight = e.baseWeight + buffVal(e, 'weight', f, 0);
+    const busy = isBusy(e);
+    const every = (n, off) => (e.t + (off || 0)) % n === 0;
     let speedMult = buffVal(e, 'haste', f, 1);
-    e.untargetable = false;
-    e.airborne = false;
-    e.reflecting = false;
+    let invisible = false;
 
     if (t.grow) {
       e.baseWeight = Math.min(t.grow.max, e.baseWeight + t.grow.perSec / 60);
-      weight = e.baseWeight + buffVal(e, 'weight', f, 0);
-      e.radius = e.def.radius * (0.8 + 0.2 * e.baseWeight / e.def.weight);
+      e.radius = e.def.radius * Math.min(1.5, 0.8 + 0.2 * (e.baseWeight / e.def.weight));
     }
 
+    // hops and hovering make the enemy airborne (ground strikers whiff)
+    let lifted = false;
     if (t.jump && !busy) {
       const ph = e.t % t.jump.every;
-      if (ph < t.jump.air) {
-        e.airborne = true;
-        e.hop = Math.sin((ph / t.jump.air) * Math.PI);
-        speedMult *= 1.3;
-      } else e.hop = 0;
+      if (ph < t.jump.air) { lifted = true; e.hop = Math.sin((ph / t.jump.air) * Math.PI); speedMult *= 1.3; }
+      else e.hop = 0;
     } else e.hop = 0;
+    if (t.hover) {
+      if (e.grounded > 0) e.grounded--;
+      else if (!e.stun) lifted = true;
+    }
+    if (e.hitstun <= 0) e.airborne = lifted;
+    e.hovering = !!(t.hover && lifted);
 
     if (t.dash && !busy) {
       e.dashing = e.t % t.dash.every < t.dash.dur;
@@ -413,175 +451,196 @@
 
     if (t.rage) speedMult *= Math.min(t.rage.max, 1 + e.percent * t.rage.perPercent);
 
-    if (t.fade) {
-      e.faded = e.t % t.fade.every >= t.fade.every - t.fade.dur;
-      if (e.faded) e.untargetable = true;
-    } else e.faded = false;
+    e.faded = !!(t.fade && e.t % t.fade.every >= t.fade.every - t.fade.dur);
+    if (e.faded) invisible = true;
+    e.burrowed = !!(t.burrow && !busy && e.t % t.burrow.every >= t.burrow.every - t.burrow.dur);
+    if (e.burrowed) { invisible = true; speedMult *= t.burrow.mult; }
+    if (invisible) e.invuln = Math.max(e.invuln || 0, 2);
 
-    if (t.burrow && !busy) {
-      e.burrowed = e.t % t.burrow.every >= t.burrow.every - t.burrow.dur;
-      if (e.burrowed) { e.untargetable = true; speedMult *= t.burrow.mult; }
-    } else e.burrowed = false;
+    e.reflecting = !!(t.reflect && e.t % (t.reflect.on + t.reflect.off) < t.reflect.on);
 
-    if (t.reflect) e.reflecting = e.t % (t.reflect.on + t.reflect.off) < t.reflect.on;
+    // healing over time
+    const regen = (t.regen ? t.regen.perSec : 0) + modAdd(ctx, 'regen');
+    const delay = t.regen ? t.regen.delay : 90;
+    if (regen && f - e.lastHitFrame > delay && e.percent > 0) e.percent = Math.max(0, e.percent - regen / 60);
 
-    if (t.regen && f - e.lastHitFrame > t.regen.delay && e.percent > 0)
-      e.percent = Math.max(0, e.percent - t.regen.perSec / 60);
-    const modRegen = modAdd(ctx, 'regen');
-    if (modRegen && f - e.lastHitFrame > 90 && e.percent > 0)
-      e.percent = Math.max(0, e.percent - modRegen / 60);
-
-    if (e.shield && e.shield.broken && e.shield.regrow && f - e.shield.brokenAt > e.shield.regrow) {
-      e.shield.hp = e.shield.max; e.shield.broken = false;
-      fx(ctx, 'shieldUp', e.x, e.y);
+    // shields with regrow come back after a while
+    if (e.shield && e.shield.regrow) {
+      if (e.shield.hp <= 0) {
+        if (e.shieldDownAt == null) e.shieldDownAt = f;
+        else if (f - e.shieldDownAt > e.shield.regrow) {
+          e.shield.hp = e.shield.max; e.shieldDownAt = null;
+          fx(ctx, 'shieldUp', e.x, e.y);
+        }
+      }
     }
 
-    // ---- actions
+    // one-time % reset (final boss second wind)
+    if (t.resetOnce && !e.resetUsed && e.percent >= t.resetOnce.at) {
+      e.resetUsed = true;
+      e.percent = 0;
+      fx(ctx, 'heal', e.x, e.y);
+      if (ctx.text) ctx.text('SECOND WIND!', e.x, e.y - 30, '#c77dff');
+    }
+
+    // ---- active abilities
     if (t.blink && !busy && every(t.blink.every, 30)) {
-      const lim = ctx.pathLength ? ctx.pathLength - 40 : Infinity;
+      const lim = ctx.pathLength ? ctx.pathLength - 60 : Infinity;
       fx(ctx, 'blinkOut', e.x, e.y);
-      e.pathDist = Math.min(lim, e.pathDist + t.blink.dist);
-      if (ctx.pointAt && !e.falling) { const p = ctx.pointAt(e.pathDist); e.x = p.x; e.y = p.y; e.vx = e.vy = 0; }
+      e.pathDist = Math.min(lim, Math.max(e.pathDist, e.pathDist + t.blink.dist));
+      if (ctx.pointAt) { const p = ctx.pointAt(e.pathDist); e.x = p.x; e.y = p.y; }
       fx(ctx, 'blinkIn', e.x, e.y);
     }
-
     if (t.healAura && every(t.healAura.every)) {
       for (const o of near(ctx, e, t.healAura.radius)) o.percent = Math.max(0, o.percent - t.healAura.amount);
       fx(ctx, 'heal', e.x, e.y);
       e.pulse = 20;
     }
-    if (t.weightAura) for (const o of near(ctx, e, t.weightAura.radius)) buff(o, 'weight', t.weightAura.amount, f, Math.max);
-    if (t.hasteAura) for (const o of near(ctx, e, t.hasteAura.radius)) buff(o, 'haste', t.hasteAura.mult, f, Math.max);
+    if (t.weightAura) for (const o of near(ctx, e, t.weightAura.radius)) buff(o, 'weight', t.weightAura.amount, f);
+    if (t.hasteAura) for (const o of near(ctx, e, t.hasteAura.radius)) buff(o, 'haste', t.hasteAura.mult, f);
     if (t.shieldAura && every(t.shieldAura.every)) {
       for (const o of near(ctx, e, t.shieldAura.radius)) {
-        if (o.boss || o.mini) continue;
-        if (!o.shield || o.shield.broken) o.shield = { hp: t.shieldAura.hp, max: t.shieldAura.hp, stun: 60 };
+        if (o.def && (o.def.boss || o.def.mini)) continue;
+        if (!o.shield || o.shield.hp <= 0) o.shield = { hp: t.shieldAura.hp, max: t.shieldAura.hp, breakStun: 60 };
       }
       fx(ctx, 'shieldUp', e.x, e.y);
       e.pulse = 20;
     }
     if (t.jamAura && every(t.jamAura.every, 60)) {
-      if (ctx.towersNear) for (const tw of ctx.towersNear(e.x, e.y, t.jamAura.radius)) ctx.stunTower && ctx.stunTower(tw, t.jamAura.stun);
+      for (const tw of towersNear(ctx, e, t.jamAura.radius)) ctx.stunTower && ctx.stunTower(tw, t.jamAura.stun);
       fx(ctx, 'jam', e.x, e.y);
       e.pulse = 20;
     }
+    if (t.frost && every(t.frost.every, 120)) {
+      for (const tw of towersNear(ctx, e, t.frost.radius)) ctx.stunTower && ctx.stunTower(tw, t.frost.stun);
+      fx(ctx, 'frost', e.x, e.y);
+      if (ctx.text) ctx.text('FROST BREATH', e.x, e.y - 30, '#bde0fe');
+      e.pulse = 30;
+    }
+    if (t.adapt && every(t.adapt.every) && e.hitBy) {
+      let best = null, n = 0;
+      for (const k in e.hitBy) if (e.hitBy[k] > n) { n = e.hitBy[k]; best = k; }
+      if (best && best !== e.immuneTo) {
+        e.immuneTo = best;
+        const name = (KD.TOWERS && KD.TOWERS[best] && KD.TOWERS[best].name) || best;
+        if (ctx.text) ctx.text('ADAPTED: ' + name.toUpperCase(), e.x, e.y - 34, '#c77dff');
+      }
+    }
+    if (t.undertow && every(t.undertow.every, 90)) {
+      // yank launched allies back toward the path and cancel their flight
+      for (const o of near(ctx, e, t.undertow.radius)) {
+        if (!(o.hitstun > 0) || !ctx.pointAt) continue;
+        const home = ctx.pointAt(o.pathDist);
+        o.vx = (home.x - o.x) * 0.06; o.vy = (home.y - o.y) * 0.06;
+        o.hitstun = Math.min(o.hitstun, 15);
+      }
+      fx(ctx, 'undertow', e.x, e.y);
+      if (ctx.text) ctx.text('UNDERTOW', e.x, e.y - 30, '#90e0ef');
+      e.pulse = 30;
+    }
     if (t.spawner && !busy && every(t.spawner.every, 20) && ctx.spawn) {
       for (let i = 0; i < t.spawner.count; i++)
-        ctx.spawn(t.spawner.type, { pathDist: Math.max(0, e.pathDist - 14 - i * 16) });
+        ctx.spawn(t.spawner.type, { pathDist: Math.max(0, e.pathDist - 18 - i * 16) });
       fx(ctx, 'spawn', e.x, e.y);
     }
 
-    // split / volatile trigger off current %
+    // %-triggered changes
     if (t.split && e.percent >= t.split.at && ctx.spawn) {
       const keep = e.percent * t.split.keepPercent;
       for (let i = 0; i < t.split.count; i++)
         ctx.spawn(t.split.into, { pathDist: Math.max(0, e.pathDist + (i - 1) * 14), percent: keep, x: e.x + (i - 1) * 10, y: e.y });
       fx(ctx, 'split', e.x, e.y);
-      e.removed = true;
+      e.dead = true; // replaced by its pieces, no KO reward
       return;
     }
     if (t.volatile && e.percent >= t.volatile.at && !e.popped) {
       e.popped = true;
       for (const o of near(ctx, e, t.volatile.radius)) {
         o.percent += t.volatile.add;
-        if (t.volatile.push) o.pathDist = Math.max(0, o.pathDist + 40); // boss blast flings allies forward
+        if (t.volatile.push) o.pathDist = o.pathDist + 40;
       }
       fx(ctx, 'explode', e.x, e.y);
-      if (!e.boss) {
-        e.percent += 40; // the blast hurts the popper too
-        if (ctx.hit) ctx.hit(e, { damage: 8, kbGrowth: 100, baseKb: 40, angle: -Math.PI / 2, explosion: true });
-      }
+      if (ctx.shake) ctx.shake(5);
+      if (!e.boss && ctx.hit) ctx.hit(e, { damage: 25, kbGrowth: 120, baseKb: 40, angle: -Math.PI / 2, ignoreArmor: true, source: 'explosion' });
     }
 
-    // recover: floaters fly themselves home after hitstun
-    if (t.recover && !e.stun && !e.freeze && !e.falling && ctx.pointAt) {
-      const home = ctx.pointAt(e.pathDist);
-      const dx = home.x - e.x, dy = home.y - e.y, d = Math.hypot(dx, dy);
-      if (d > 2) {
-        const s = Math.min(d, t.recover.speed);
-        e.x += (dx / d) * s; e.y += (dy / d) * s;
-        e.vx = e.vy = 0;
-        e.returning = true;
-      } else e.returning = false;
-    } else e.returning = false;
-
     if (e.pulse) e.pulse--;
-    e.weight = weight;
-    e.speedMult = speedMult;
-    e.speed = e.baseSpeed;
+    e.weight = (e.baseWeight + buffVal(e, 'weight', f, 0)) * e.cfgWeight;
+    e.speed = e.baseSpeed * speedMult * e.cfgSpeed;
   }
 
   // ------------------------------------------------------------ modifyHit
   function modifyHit(e, hit, ctx) {
-    if (e.dead || e.removed) return null;
-    const t = e.traits;
+    const t = e.traits || {};
     const f = ctx && ctx.frame != null ? ctx.frame : e.t;
-    if (e.invuln > 0 || e.burrowed) return null;
-    if (e.airborne && hit.low) { fx(ctx, 'whiff', e.x, e.y); return null; }
-    hit = Object.assign({ kbScale: 1, percentScale: 1 }, hit);
+    if (e.burrowed) return null;
+    hit = Object.assign({}, hit);
 
-    if (e.reflecting && hit.ranged) {
+    if (e.reflecting && (hit.ranged || hit.projectile)) {
       fx(ctx, 'reflect', e.x, e.y);
       if (hit.tower && ctx.stunTower) ctx.stunTower(hit.tower, t.reflect.stun);
       return null;
     }
 
-    e.hits++;
+    e.hits = (e.hits || 0) + 1;
     e.lastHitFrame = f;
 
-    if (t.counter && e.hits % t.counter.every === 0 && !e.stun && !hit.explosion) {
+    if (t.counter && e.hits % t.counter.every === 0 && !(e.stun > 0) && hit.source !== 'explosion') {
       fx(ctx, 'counter', e.x, e.y);
+      if (ctx.text) ctx.text('PARRY!', e.x, e.y - 26, '#ff4d6d');
       if (hit.tower && ctx.stunTower) ctx.stunTower(hit.tower, t.counter.stun);
       e.pulse = 15;
       return null;
     }
 
-    if (e.shield && !e.shield.broken && e.shield.hp > 0) {
-      e.shield.hp -= hit.damage * (hit.ranged ? 2 : 1) * (hit.shieldMult || 1);
-      if (e.shield.hp <= 0) {
-        e.shield.hp = 0;
-        e.shield.broken = true;
-        e.shield.brokenAt = f;
-        e.stun = Math.max(e.stun, e.shield.stun);
-        fx(ctx, 'shieldBreak', e.x, e.y);
-        if (!e.shield.regrow) e.shield = null;
-      } else fx(ctx, 'shieldHit', e.x, e.y);
-      return null;
+    // adaptive bosses: track which striker types hit them
+    const ttype = hit.tower && (hit.tower.type || (hit.tower.def && hit.tower.def.id));
+    if (ttype && (t.audit || t.adapt)) {
+      e.hitBy = e.hitBy || {};
+      const n = e.hitBy[ttype] || 0;
+      e.hitBy[ttype] = n + 1;
+      if (t.adapt && e.immuneTo === ttype) {
+        fx(ctx, 'block', e.x, e.y);
+        if (ctx.text && e.hits % 6 === 1) ctx.text('IMMUNE', e.x, e.y - 26, '#c77dff');
+        return null;
+      }
+      if (t.audit && n > 0) hit.damage = (hit.damage || 0) * (1 - t.audit.cut);
     }
 
-    hit.percentScale *= modStat(ctx, 'percentScale');
-    if (t.metal) hit.percentScale *= t.metal.percentScale;
-    if (t.armor && e.percent < t.armor.below) {
-      hit.kbScale = 0;
-      hit.noStun = true;
+    // a spike knocks hovering bosses out of the air for a while
+    if (hit.spike && t.hover) e.grounded = t.hover.downtime;
+
+    if (hit.ranged || hit.projectile) hit.shieldMult = (hit.shieldMult || 1) * 2;
+    let pct = modMul(ctx, 'percentScale');
+    if (t.metal) pct *= t.metal.percentScale;
+    if (pct !== 1) hit.damage = (hit.damage || 0) * pct;
+
+    const shieldUp = e.shield && e.shield.hp > 0 && !hit.ignoreShield;
+    if (!shieldUp && t.armor && e.percent < t.armor.below && !hit.ignoreArmor && !hit.spike) {
+      hit.noKb = true;
       fx(ctx, 'armor', e.x, e.y);
     }
     return hit;
   }
 
-  function afterHit(e, hit, ctx) { /* reserved for future traits */ }
-
   // ------------------------------------------------------------------ KO
   function onKO(e, ctx) {
     const def = e.def;
-    if (def.traits.cargo && ctx.spawn) {
-      const c = def.traits.cargo;
-      for (let i = 0; i < c.count; i++) ctx.spawn(c.type, { pathDist: Math.max(0, e.pathDist - i * 14) });
+    const cargo = def.traits && def.traits.cargo;
+    if (cargo && ctx.spawn) {
+      for (let i = 0; i < cargo.count; i++) ctx.spawn(cargo.type, { pathDist: Math.max(0, e.pathDist - i * 14) });
     }
     if (e.stocks > 1) {
       e.stocks--;
       if (def.phases) e.phase = Math.min(def.phases.length - 1, e.phase + 1);
-      e.percent = 0;
-      e.stun = e.freeze = 0;
-      e.vx = e.vy = 0;
-      e.falling = false;
       e.hits = 0;
       e.popped = false;
-      e.invuln = 90;
+      e.shieldDownAt = null;
       e.pathDist = Math.max(0, e.pathDist - 120); // drops back in a little behind
       applyPhase(e, ctx);
-      if (ctx.pointAt) { const p = ctx.pointAt(e.pathDist); e.x = p.x; e.y = p.y; }
       fx(ctx, 'respawn', e.x, e.y);
+      if (ctx.text && e.phaseName) ctx.text(e.phaseName.toUpperCase(), e.x, e.y - 44, '#ffd166');
+      if (def.phases && ctx.bossPhase) ctx.bossPhase(e.phase + 1, e);
       return true;
     }
     e.dead = true;
@@ -590,211 +649,22 @@
   }
 
   function enrageLinked(e, ctx) {
-    const pool = ctx.enemies || (ctx.enemiesNear ? ctx.enemiesNear(0, 0, 1e9) : []);
-    for (const o of pool) {
-      if (o !== e && !o.dead && o.def.link === e.def.link && !o.enraged) {
+    for (const o of ctx.enemies || []) {
+      if (o !== e && !o.dead && o.def && o.def.link === e.def.link && !o.enraged) {
         o.enraged = true;
         applyPhase(o, ctx);
         o.invuln = 60;
         fx(ctx, 'enrage', o.x, o.y);
+        if (ctx.text) ctx.text('ENRAGED!', o.x, o.y - 40, '#ff4d6d');
       }
     }
   }
 
-  function onLeak(e, ctx) {
-    e.dead = true;
-    return (e.traits.leakCost || e.def.traits.leakCost || 1) * (e.elite ? 2 : 1);
+  function onLeak(e) {
+    const base = (e.traits && e.traits.leakCost) || (e.def.traits && e.def.traits.leakCost) || 1;
+    return base * (e.elite ? 2 : 1);
   }
 
   KD.ENEMIES = ENEMIES;
-  KD.EnemyAI = { create, update, modifyHit, afterHit, onKO, onLeak, traitsOf };
-
-  // ----------------------------------------------------------------- draw
-  // Shape-based art. g = CanvasRenderingContext2D. Draws at (e.x, e.y).
-  function drawEnemy(g, e, frame) {
-    const r = e.radius;
-    const t = (frame != null ? frame : e.t) + e.seed;
-    const lift = (e.hop || 0) * 18;
-    const x = e.x, y = e.y - lift;
-    g.save();
-    if (e.faded) g.globalAlpha = 0.25;
-    if (e.burrowed) {
-      // just a dirt mound moving along
-      g.fillStyle = '#5d4037';
-      g.beginPath(); g.ellipse(x, e.y + r * 0.4, r, r * 0.4, 0, Math.PI, 0); g.fill();
-      g.restore();
-      return;
-    }
-    if (e.invuln > 0 && (e.invuln >> 2) % 2) g.globalAlpha *= 0.5;
-
-    // shadow
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.beginPath(); g.ellipse(e.x, e.y + r * 0.9, r * (1 - (e.hop || 0) * 0.3), r * 0.3, 0, 0, Math.PI * 2); g.fill();
-
-    // aura ring
-    const tr = e.traits;
-    const aura = tr.healAura || tr.weightAura || tr.hasteAura || tr.shieldAura || tr.jamAura;
-    if (aura) {
-      g.strokeStyle = tr.healAura ? 'rgba(111,227,209,0.35)' : tr.jamAura ? 'rgba(181,23,158,0.35)' :
-        tr.hasteAura ? 'rgba(255,209,102,0.3)' : tr.shieldAura ? 'rgba(0,187,249,0.3)' : 'rgba(61,90,128,0.35)';
-      g.lineWidth = 2;
-      g.setLineDash([4, 6]);
-      g.beginPath(); g.arc(x, y, aura.radius * (e.pulse ? 1 - e.pulse / 40 : 1), 0, Math.PI * 2); g.stroke();
-      g.setLineDash([]);
-    }
-
-    const squish = 1 + Math.sin(t * 0.15) * 0.05;
-    g.translate(x, y);
-    g.scale(squish, 2 - squish);
-    g.fillStyle = e.color;
-    g.strokeStyle = 'rgba(0,0,0,0.55)';
-    g.lineWidth = 2;
-    shapePath(g, e.def.shape, r, t, e);
-    g.fill(); g.stroke();
-    details(g, e, r, t);
-    g.restore();
-
-    g.save();
-    // shield bubble
-    if (e.shield && !e.shield.broken && e.shield.hp > 0) {
-      const k = e.shield.hp / e.shield.max;
-      g.strokeStyle = `rgba(120,200,255,${0.4 + 0.5 * k})`;
-      g.fillStyle = `rgba(120,200,255,${0.12 + 0.12 * k})`;
-      g.lineWidth = 2;
-      g.beginPath(); g.arc(x, y, r + 5 + 3 * k, 0, Math.PI * 2); g.fill(); g.stroke();
-    }
-    if (e.reflecting) {
-      g.strokeStyle = 'rgba(255,255,255,0.8)';
-      g.lineWidth = 1.5;
-      g.beginPath(); g.arc(x, y, r + 3, t * 0.1, t * 0.1 + Math.PI * 1.2); g.stroke();
-    }
-    // elite / boss crown
-    if (e.elite || e.boss) {
-      g.fillStyle = e.boss ? '#ffd166' : '#f9c74f';
-      const cy = y - r - 8;
-      g.beginPath();
-      g.moveTo(x - 7, cy + 5); g.lineTo(x - 7, cy - 2); g.lineTo(x - 3.5, cy + 1);
-      g.lineTo(x, cy - 4); g.lineTo(x + 3.5, cy + 1); g.lineTo(x + 7, cy - 2); g.lineTo(x + 7, cy + 5);
-      g.closePath(); g.fill();
-    }
-    // boss stock pips
-    if (e.boss && e.stocks > 1) {
-      for (let i = 0; i < e.stocks; i++) {
-        g.fillStyle = '#fff';
-        g.beginPath(); g.arc(x - (e.stocks - 1) * 5 + i * 10, y + r + 10, 3, 0, Math.PI * 2); g.fill();
-      }
-    }
-    if (e.dashing) {
-      g.strokeStyle = 'rgba(255,255,255,0.5)';
-      g.lineWidth = 2;
-      for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x - r - 4 - i * 5, y - 5 + i * 5); g.lineTo(x - r - 12 - i * 5, y - 5 + i * 5); g.stroke(); }
-    }
-    g.restore();
-  }
-
-  function poly(g, n, r, rot) {
-    g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const a = rot + (i / n) * Math.PI * 2;
-      g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-    }
-    g.closePath();
-  }
-
-  function shapePath(g, shape, r, t, e) {
-    switch (shape) {
-      case 'square': case 'barrel':
-        g.beginPath();
-        if (g.roundRect) g.roundRect(-r, -r, r * 2, r * 2, shape === 'barrel' ? r * 0.6 : r * 0.25);
-        else g.rect(-r, -r, r * 2, r * 2);
-        break;
-      case 'hex': poly(g, 6, r, Math.PI / 6); break;
-      case 'diamond': poly(g, 4, r * 1.15, 0); break;
-      case 'gem': poly(g, 8, r, Math.PI / 8); break;
-      case 'arrow':
-        g.beginPath(); g.moveTo(r * 1.2, 0); g.lineTo(-r * 0.8, -r); g.lineTo(-r * 0.3, 0); g.lineTo(-r * 0.8, r); g.closePath(); break;
-      case 'spike': case 'star': {
-        const n = shape === 'star' ? 5 : 8;
-        g.beginPath();
-        for (let i = 0; i < n * 2; i++) {
-          const a = -Math.PI / 2 + (i / (n * 2)) * Math.PI * 2;
-          const rr = i % 2 ? r * 0.6 : r * 1.15;
-          g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr);
-        }
-        g.closePath(); break;
-      }
-      case 'crown': poly(g, 10, r, t * 0.01); break;
-      case 'ghost':
-        g.beginPath(); g.arc(0, -r * 0.1, r, Math.PI, 0);
-        for (let i = 0; i <= 4; i++) g.lineTo(r - (i * r) / 2, r * (i % 2 ? 0.6 : 0.95));
-        g.closePath(); break;
-      case 'dome':
-        g.beginPath(); g.arc(0, r * 0.3, r, Math.PI, 0); g.lineTo(r, r * 0.6); g.lineTo(-r, r * 0.6); g.closePath(); break;
-      case 'shell':
-        g.beginPath(); g.arc(0, 0, r, Math.PI * 0.9, Math.PI * 2.1); g.lineTo(r * 0.9, r * 0.7); g.lineTo(-r * 0.9, r * 0.7); g.closePath(); break;
-      case 'cross': {
-        const a = r * 0.4;
-        g.beginPath();
-        g.moveTo(-a, -r); g.lineTo(a, -r); g.lineTo(a, -a); g.lineTo(r, -a); g.lineTo(r, a); g.lineTo(a, a);
-        g.lineTo(a, r); g.lineTo(-a, r); g.lineTo(-a, a); g.lineTo(-r, a); g.lineTo(-r, -a); g.lineTo(-a, -a);
-        g.closePath(); break;
-      }
-      case 'balloon':
-        g.beginPath(); g.ellipse(0, -r * 0.15, r * 0.9, r, 0, 0, Math.PI * 2); break;
-      case 'blob2':
-        g.beginPath();
-        for (let i = 0; i <= 24; i++) {
-          const a = (i / 24) * Math.PI * 2;
-          const rr = r * (1 + 0.12 * Math.sin(a * 3 + t * 0.1));
-          g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr);
-        }
-        g.closePath(); break;
-      case 'hive': poly(g, 6, r, 0); break;
-      case 'bomb': g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); break;
-      case 'blade': poly(g, 3, r * 1.2, -Math.PI / 2); break;
-      case 'swirl': case 'spring': case 'anchor': case 'antenna': case 'blob':
-      default:
-        g.beginPath(); g.ellipse(0, 0, r, r * 0.92, 0, 0, Math.PI * 2);
-    }
-  }
-
-  function details(g, e, r, t) {
-    const s = e.def.shape;
-    g.lineWidth = 2;
-    // extras per shape
-    if (s === 'balloon') { g.strokeStyle = '#555'; g.beginPath(); g.moveTo(0, r * 0.85); g.lineTo(Math.sin(t * 0.1) * 3, r * 1.5); g.stroke(); }
-    if (s === 'spring') { g.strokeStyle = '#555'; g.beginPath(); for (let i = 0; i < 4; i++) { g.lineTo(i % 2 ? 4 : -4, r + i * 2); } g.stroke(); }
-    if (s === 'antenna') {
-      g.strokeStyle = '#333'; g.beginPath(); g.moveTo(0, -r); g.lineTo(0, -r - 8); g.stroke();
-      g.fillStyle = e.pulse ? '#fff' : '#f72585'; g.beginPath(); g.arc(0, -r - 9, 3, 0, Math.PI * 2); g.fill();
-    }
-    if (s === 'anchor') { g.strokeStyle = '#e0e1dd'; g.beginPath(); g.moveTo(0, -r * 0.6); g.lineTo(0, r * 0.6); g.arc(0, r * 0.1, r * 0.5, Math.PI * 0.1, Math.PI * 0.9); g.stroke(); }
-    if (s === 'bomb') {
-      g.strokeStyle = '#333'; g.beginPath(); g.moveTo(r * 0.5, -r * 0.8); g.quadraticCurveTo(r, -r * 1.4, r * 1.2, -r * 1.1); g.stroke();
-      if (e.percent > 60 && (t >> 3) % 2) { g.fillStyle = '#ffdd00'; g.beginPath(); g.arc(r * 1.2, -r * 1.1, 3, 0, Math.PI * 2); g.fill(); }
-    }
-    if (s === 'swirl') { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(0, 0, r * 0.5, t * 0.1, t * 0.1 + Math.PI * 1.5); g.stroke(); }
-    if (s === 'hive') { g.strokeStyle = 'rgba(0,0,0,0.3)'; for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(-r * 0.8, i * r * 0.4); g.lineTo(r * 0.8, i * r * 0.4); g.stroke(); } }
-    if (s === 'barrel') { g.strokeStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.moveTo(-r, -r * 0.3); g.lineTo(r, -r * 0.3); g.moveTo(-r, r * 0.3); g.lineTo(r, r * 0.3); g.stroke(); }
-    if (s === 'cross') return; // healer has no face, just a symbol
-    // face: two eyes, looking forward, wince when hit
-    const hurt = e.stun > 0;
-    const ey = s === 'dome' ? 0 : -r * 0.15;
-    g.fillStyle = '#fff';
-    for (const dx of [-r * 0.32, r * 0.32]) {
-      g.beginPath(); g.arc(dx + r * 0.1, ey, r * 0.2, 0, Math.PI * 2); g.fill();
-    }
-    g.fillStyle = '#111';
-    g.strokeStyle = '#111';
-    for (const dx of [-r * 0.32, r * 0.32]) {
-      if (hurt) { g.beginPath(); g.moveTo(dx, ey - 3); g.lineTo(dx + 5, ey + 3); g.moveTo(dx + 5, ey - 3); g.lineTo(dx, ey + 3); g.stroke(); }
-      else { g.beginPath(); g.arc(dx + r * 0.16, ey, r * 0.1, 0, Math.PI * 2); g.fill(); }
-    }
-    if (e.def.traits.rage || (e.traits && e.traits.rage) || e.boss) {
-      g.beginPath(); g.moveTo(-r * 0.55, ey - r * 0.35); g.lineTo(-r * 0.1, ey - r * 0.2);
-      g.moveTo(r * 0.75, ey - r * 0.35); g.lineTo(r * 0.3, ey - r * 0.2); g.stroke();
-    }
-  }
-
-  KD.drawEnemy = drawEnemy;
+  KD.EnemyAI = { create, update, modifyHit, onKO, onLeak, applyPhase };
 })();

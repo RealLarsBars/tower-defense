@@ -1,16 +1,15 @@
 // Knockout Defense: cel-shaded 3D models for every enemy, built from
 // primitives (no asset files). Needs Three.js.
 //
-//   const model = KD.buildEnemyModel(THREE, 'blob');   // THREE.Group, ~1 unit tall per 12px radius
-//   model.userData.update(frame, enemy)                   // optional per-frame wobble
-//
-// The model faces +Z. Size it with model.scale.setScalar(def.radius / 12).
+//   KD.buildEnemyModel(THREE, typeId, color?)  -> THREE.Group facing +Z, body radius ~1
+//   KD.buildEnemyMesh(THREE, e, R)             engine hook: sized, facing +X, with shadow/shield
+//   KD.animateEnemy(obj, e, frame, R)          engine hook: wobble, hops, tumble, phases
 // All designs are original.
 
 (function () {
   const KD = (window.KD = window.KD || {});
 
-  function build(THREE, typeId) {
+  function build(THREE, typeId, colorOverride) {
     const def = (KD.ENEMIES && KD.ENEMIES[typeId]) || { color: '#7bd389' };
 
     // ---- toon helpers
@@ -51,7 +50,7 @@
     const cyl = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s || 20);
     const cone = (r, h, s) => new THREE.ConeGeometry(r, h, s || 16);
     const torus = (r, t, a) => new THREE.TorusGeometry(r, t, 10, 28, a);
-    const C = def.color;
+    const C = colorOverride || def.color;
     const dark = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k || 0.6).getHexString();
     const light = (hex) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), 0.5).getHexString();
 
@@ -286,8 +285,8 @@
         feet(0.12, 0.45, 0.24);
         break;
       }
-      case 'brute': case 'bruiser': {
-        const boss = typeId === 'bruiser';
+      case 'brute': case 'grumble': {
+        const boss = typeId === 'grumble';
         part(box(2.4, 2.0, 1.6), C, [0, 1.5, 0]);
         part(box(1.0, 0.8, 0.9), dark(C, 0.85), [0, 2.85, 0.1]);
         for (const s of [-1, 1]) {
@@ -352,7 +351,7 @@
         bob(body, 0.1, 0.07);
         break;
       }
-      case 'champion': {
+      case 'vane': {
         part(sphere(1.35), C, [0, 1.6, 0], { scale: [1, 1.05, 0.95] });
         part(torus(1.15, 0.18), '#9d0208', [0, 1.0, 0], { rot: [Math.PI / 2, 0, 0], outline: 0.08 });
         const star = new THREE.Shape();
@@ -366,6 +365,98 @@
         eyes(1.95, 1.2, 0.38, 0.2, { angry: true });
         break;
       }
+      case 'sifter': {
+        const g = new THREE.Group(); g.position.y = 1.2; root.add(g);
+        part(new THREE.SphereGeometry(1.25, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), C, [0, 0.6, 0], { parent: g, scale: [1, 0.9, 1] });
+        part(cyl(1.25, 1.1, 0.25, 24), dark(C, 0.8), [0, 0.55, 0], { parent: g });
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const ten = part(cyl(0.09, 0.03, 1.4, 6), light(C), [Math.cos(a) * 0.8, -0.25, Math.sin(a) * 0.8], { parent: g, outline: 0.2 });
+          anim.push((f) => (ten.rotation.z = Math.sin(f * 0.08 + i) * 0.25));
+        }
+        for (let i = 0; i < 5; i++) part(sphere(0.12), '#ffffff', [-0.6 + i * 0.3, 1.45 + Math.sin(i) * 0.1, 0.3], { parent: g, outline: false });
+        eyes(2.1, 1.05, 0.38, 0.22, { angry: true });
+        bob(g, 0.2, 0.05);
+        break;
+      }
+      case 'tidecaller': {
+        part(sphere(1.3, 24, 16), C, [0, 1.0, -0.2], { scale: [1, 0.8, 1] });
+        for (let i = 0; i < 4; i++) part(torus(1.15 - i * 0.22, 0.07), dark(C, 0.6), [0, 1.2 + i * 0.22, -0.2], { rot: [Math.PI / 2, 0, 0], outline: 0.1 });
+        part(sphere(0.6), '#e9f5db', [0, 1.1, 1.0], { scale: [1, 0.95, 0.8] });
+        part(cone(0.35, 0.5, 8), '#e9f5db', [0, 1.65, 1.05], { rot: [0.3, 0, 0] });
+        eyes(1.2, 1.45, 0.2, 0.12, { angry: true });
+        const tri = new THREE.Group(); tri.position.set(1.4, 0.4, 0.6); root.add(tri);
+        part(cyl(0.05, 0.05, 2.8, 6), '#f4a261', [0, 1.4, 0], { parent: tri, outline: 0.3 });
+        for (const x of [-0.25, 0, 0.25]) part(cone(0.07, 0.4, 6), '#ffd166', [x, 2.95, 0], { parent: tri, outline: 0.2 });
+        part(box(0.6, 0.08, 0.08), '#ffd166', [0, 2.75, 0], { parent: tri });
+        anim.push((f) => (tri.rotation.z = Math.sin(f * 0.04) * 0.1));
+        for (let i = 0; i < 3; i++) part(cone(0.12, 0.6, 6), '#ff8fab', [-0.9 + i * 0.25, 2.0 + (i % 2) * 0.1, -0.6], { rot: [0, 0, 0.3 - i * 0.3] });
+        break;
+      }
+      case 'gardener': {
+        part(cyl(1.1, 0.8, 1.4, 20), '#bc6c25', [0, 0.7, 0]);
+        part(torus(1.1, 0.12), '#dda15e', [0, 1.4, 0], { rot: [Math.PI / 2, 0, 0], outline: 0.1 });
+        part(sphere(0.95), C, [0, 1.8, 0], { scale: [1, 0.85, 1] });
+        eyes(1.9, 0.82, 0.32, 0.18);
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          const leaf = part(sphere(0.45, 12, 8), dark(C, 0.8), [Math.cos(a) * 0.9, 2.5, Math.sin(a) * 0.9], { scale: [0.5, 0.15, 1], rot: [0, -a, 0.5] });
+          anim.push((f) => (leaf.rotation.z = 0.5 + Math.sin(f * 0.05 + i) * 0.15));
+        }
+        part(cyl(0.06, 0.06, 0.8, 6), '#40916c', [0, 2.9, 0], { outline: 0.3 });
+        const fl = new THREE.Group(); fl.position.y = 3.35; root.add(fl);
+        for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; part(sphere(0.22, 10, 8), '#ff8fab', [Math.cos(a) * 0.28, 0, Math.sin(a) * 0.28 * 0.3], { parent: fl, scale: [1, 1, 0.5] }); }
+        part(sphere(0.16), '#ffd166', [0, 0, 0.08], { parent: fl });
+        spin(fl, 0.02, 'z');
+        break;
+      }
+      case 'auditor': {
+        part(box(1.8, 2.2, 1.4), C, [0, 1.4, 0]);
+        part(box(1.9, 0.2, 1.5), dark(C, 0.6), [0, 2.55, 0]);
+        part(box(1.4, 0.8, 0.1), '#22223b', [0, 1.9, 0.72], { outline: false });
+        const scan = part(box(1.2, 0.08, 0.05), '#80ffdb', [0, 1.9, 0.78], { outline: false });
+        anim.push((f) => (scan.position.y = 1.65 + Math.abs(Math.sin(f * 0.05)) * 0.5));
+        eyes(1.95, 0.75, 0.35, 0.18);
+        part(torus(0.26, 0.04), '#ffd166', [0.35, 1.95, 0.9], { outline: false });
+        part(cyl(0.015, 0.015, 0.6, 4), '#ffd166', [0.6, 1.6, 0.9], { outline: false });
+        const board = new THREE.Group(); board.position.set(-1.25, 1.1, 0.5); board.rotation.set(-0.3, 0.4, 0.2); root.add(board);
+        part(box(0.9, 1.2, 0.08), '#b08968', [0, 0, 0], { parent: board });
+        part(box(0.7, 0.95, 0.03), '#ffffff', [0, -0.05, 0.05], { parent: board, outline: false });
+        for (let i = 0; i < 4; i++) part(box(0.5, 0.04, 0.02), '#6c757d', [0, 0.25 - i * 0.2, 0.07], { parent: board, outline: false });
+        for (const s of [-1, 1]) part(box(0.55, 0.5, 0.6), dark(C, 0.6), [s * 0.5, 0.25, 0]);
+        break;
+      }
+      case 'rimeback': {
+        part(sphere(1.4, 8, 6), C, [0, 1.1, -0.1], { scale: [1.15, 0.75, 1.15], mat: { flatShading: true } });
+        part(sphere(0.6), '#e0fbfc', [0, 0.95, 1.35], { scale: [1, 0.85, 0.9] });
+        eyes(1.1, 1.75, 0.26, 0.13, { angry: true });
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          part(new THREE.OctahedronGeometry(0.35, 0), '#caf0f8', [Math.cos(a) * 0.7, 1.95 + (i % 2) * 0.15, Math.sin(a) * 0.7 - 0.1], { scale: [0.6, 1.6, 0.6], mat: { flatShading: true } });
+        }
+        part(new THREE.OctahedronGeometry(0.4, 0), '#ffffff', [0, 2.3, -0.1], { scale: [0.6, 1.9, 0.6], mat: { flatShading: true } });
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(cyl(0.3, 0.35, 0.6), dark(C, 0.7), [sx * 1.0, 0.3, sz * 0.8]);
+        const breath = new THREE.Group(); breath.position.set(0, 0.95, 2.0); root.add(breath);
+        for (let i = 0; i < 4; i++) part(sphere(0.15 + i * 0.06), '#e0fbfc', [0, 0, i * 0.3], { parent: breath, outline: false, mat: { transparent: true, opacity: 0.7 - i * 0.12 } });
+        anim.push((f) => breath.scale.setScalar(0.6 + Math.abs(Math.sin(f * 0.04)) * 0.5));
+        break;
+      }
+      case 'hollow_ines': {
+        const g = new THREE.Group(); root.add(g);
+        part(cone(1.1, 2.6, 20), C, [0, 1.3, 0], { parent: g });
+        part(sphere(0.65), dark(C, 0.5), [0, 2.65, 0.05], { parent: g });
+        part(new THREE.SphereGeometry(0.75, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), C, [0, 2.7, -0.05], { parent: g, mat: { side: THREE.DoubleSide } });
+        for (const s of [-1, 1]) part(sphere(0.1, 10, 8), '#e0aaff', [s * 0.22, 2.7, 0.62], { parent: g, outline: false, mat: { emissive: '#e0aaff', emissiveIntensity: 0.8 } });
+        const ring = new THREE.Group(); ring.position.y = 1.6; root.add(ring);
+        const cols = ['#ffd166', '#ef476f', '#06d6a0', '#118ab2'];
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2;
+          part(box(0.4, 0.55, 0.04), cols[i], [Math.cos(a) * 1.5, Math.sin(i * 1.7) * 0.25, Math.sin(a) * 1.5], { parent: ring, rot: [0, -a + Math.PI / 2, 0], outline: 0.1 });
+        }
+        spin(ring, 0.025);
+        bob(g, 0.08, 0.05, 0);
+        break;
+      }
       default: {
         part(sphere(1), C, [0, 1.0, 0]);
         eyes(1.2, 0.85, 0.3, 0.18);
@@ -377,4 +468,97 @@
   }
 
   KD.buildEnemyModel = build;
+
+  // ---------------------------------------------------------- engine hooks
+  const S = 0.1; // engine: sim px -> world units
+
+  function buildEnemyMesh(THREE, e, R) {
+    const grp = new THREE.Group();
+    const body = new THREE.Group(); // tumbles and hops
+    grp.add(body);
+    const holder = new THREE.Group(); // faces +X (engine rotates grp toward travel)
+    holder.rotation.y = Math.PI / 2;
+    body.add(holder);
+    const model = build(THREE, e.type, e.color);
+    const k = (e.radius || 11) * S;
+    model.scale.setScalar(k);
+    holder.add(model);
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(k * 1.15, 18), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.05;
+    grp.add(shadow);
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(k * 1.9, 18, 12), new THREE.MeshBasicMaterial({ color: 0x7ad7ff, transparent: true, opacity: 0.25, depthWrite: false }));
+    bubble.position.y = k * 1.1; bubble.visible = false;
+    body.add(bubble);
+    let crown = null;
+    if (e.elite) {
+      crown = new THREE.Mesh(new THREE.CylinderGeometry(k * 0.45, k * 0.35, k * 0.35, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+      crown.position.y = k * 3.0;
+      body.add(crown);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; ring.visible = false;
+    grp.add(ring);
+    Object.assign(grp.userData, { body, holder, model, shadow, bubble, ring, k, phase: e.phase || 0, enraged: !!e.enraged, THREE });
+    return grp;
+  }
+
+  const AURA_COLORS = { healAura: 0x6fe3d1, weightAura: 0x3d5a80, hasteAura: 0xffd166, shieldAura: 0x00bbf9, jamAura: 0xb5179e, frost: 0xbde0fe, undertow: 0x90e0ef };
+
+  function animateEnemy(obj, e, frame) {
+    const u = obj.userData;
+    if (!u.body) return;
+    // boss changed phase or got enraged: rebuild the model with the new color
+    if ((e.phase || 0) !== u.phase || !!e.enraged !== u.enraged) {
+      u.holder.remove(u.model);
+      u.model = build(u.THREE, e.type, e.color);
+      u.model.scale.setScalar(u.k);
+      u.holder.add(u.model);
+      u.phase = e.phase || 0; u.enraged = !!e.enraged;
+    }
+    // grow trait changes radius
+    const k = (e.radius || 11) * S;
+    if (Math.abs(k - u.model.scale.x) > 0.01) u.model.scale.setScalar(k);
+    if (u.model.userData.update) u.model.userData.update(frame + (e.uid || 0) * 7, e);
+
+    let h = 0;
+    if (e.hitstun > 0) h = Math.min(6, e.hitstun * 0.12);
+    else if (e.hop) h = e.hop * k * 1.6;
+    else if (e.hovering) h = k * 1.2 + Math.sin(frame * 0.06) * 0.2;
+    u.body.position.y = h;
+    if (e.hitstun > 0) { u.body.rotation.z += 0.3; u.body.rotation.x += 0.2; }
+    else { u.body.rotation.x *= 0.8; u.body.rotation.z *= 0.8; }
+    if (e.dashing) u.body.rotation.z = -0.25;
+
+    // fading and burrowing
+    obj.visible = true;
+    const ghost = e.faded ? 0.25 : 1;
+    if (u.ghost !== ghost) {
+      u.model.traverse((m) => { if (m.material && !m.material.side) { m.material.transparent = ghost < 1 || m.material.transparent; m.material.opacity = ghost; } });
+      u.ghost = ghost;
+    }
+    u.holder.visible = !e.burrowed && !(e.invuln > 0 && !e.faded && !e.burrowed && (frame >> 2) % 2);
+    u.shadow.scale.setScalar(e.burrowed ? 1.4 : 1 - Math.min(0.5, h * 0.08));
+    u.shadow.material.color.setHex(e.burrowed ? 0x5d4037 : 0x000000);
+    u.shadow.material.opacity = e.burrowed ? 0.9 : 0.35;
+    u.shadow.visible = !e.falling;
+
+    const sh = e.shield;
+    u.bubble.visible = !!(sh && sh.hp > 0 && !e.burrowed);
+    if (sh && sh.max) { u.bubble.scale.setScalar(0.6 + 0.4 * (sh.hp / sh.max)); u.bubble.material.opacity = e.reflecting ? 0.45 : 0.25; }
+
+    // aura ring on the ground
+    const t = e.traits || {};
+    const auraKey = Object.keys(AURA_COLORS).find((key) => t[key] && t[key].radius);
+    if (auraKey) {
+      const r = t[auraKey].radius * S;
+      u.ring.visible = true;
+      const pulse = e.pulse ? 1 - e.pulse / 40 : 1;
+      u.ring.scale.setScalar(r * pulse);
+      u.ring.material.color.setHex(AURA_COLORS[auraKey]);
+      u.ring.material.opacity = e.pulse ? 0.6 : 0.25;
+    } else u.ring.visible = false;
+  }
+
+  KD.buildEnemyMesh = buildEnemyMesh;
+  KD.animateEnemy = animateEnemy;
 })();
