@@ -10,7 +10,7 @@ folder.
 
 1. `src/engine/core.js`: namespace, event bus, math, knockback formula, arenas, fallback content
 2. `vendor/three.min.js`: Three.js r149 (MIT, see `vendor/THREE-LICENSE`)
-3. Optional feature files: `src/progress.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`
+3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`
 4. `src/engine/game.js`: simulation; `src/engine/render.js`: cel-shaded 3D + 2D overlay; `src/engine/ui.js`: HUD, input, pause, boss key, main loop
 
 ## Units
