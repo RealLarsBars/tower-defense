@@ -721,6 +721,8 @@
       wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
       stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won,
       timeMs: Math.round(performance.now() - G.startTime),
+      story: !!G.story,
+      stageId: G.story ? G.story.stageId || G.story.id || null : null,
     };
     G.summary = summary;
     if (window.Progress && Progress.clearRunState) { try { Progress.clearRunState(); } catch (e) { /* ignore */ } }
