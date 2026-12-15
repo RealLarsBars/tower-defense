@@ -357,15 +357,28 @@
       seen.add(t.id);
       let o = towerObjs.get(t.id);
       if (!o || o.userData.level !== t.level || o.userData.def !== t.def) {
+        const upgraded = !!o;
         if (o) scene.remove(o);
         o = (KD.buildTowerMesh && KD.buildTowerMesh(THREE, t, R)) || defaultTowerMesh(t);
         o.userData.level = t.level; o.userData.def = t.def;
+        o.userData.born = G.frame; o.userData.upgraded = upgraded;
         towerObjs.set(t.id, o);
         scene.add(o);
       }
       o.position.copy(R.toWorld(t.x, t.y, 0));
       if (KD.animateTower) KD.animateTower(o, t, G.frame, R); else animateDefaultTower(o, t);
-      o.scale.setScalar(t.freeze > 0 ? 1.08 : 1);
+      // drop in with squash and stretch: stretched on the way down, squashed on landing,
+      // overshoot and settle (an upgrade does a smaller hop)
+      const A = KD.Anim;
+      const age = (G.frame - (o.userData.born || 0)) / (o.userData.upgraded ? 14 : 20);
+      const fz = A.lag(o, 'freeze', t.freeze > 0 ? 1.08 : 1, 1, 0.3, 0.5);
+      if (age < 1) {
+        const k = Math.max(0, age);
+        const grow = o.userData.upgraded ? 1 : A.ease.outBack(Math.min(1, k * 1.6));
+        const amt = (o.userData.upgraded ? 0.6 : 1) * (k < 0.35 ? 0.25 * (1 - k / 0.35) : -0.22 * Math.sin((k - 0.35) / 0.65 * Math.PI) * (1 - k));
+        A.squash(o, amt, Math.max(0.01, grow) * fz);
+        o.position.y += (o.userData.upgraded ? 0.8 : 3) * Math.pow(1 - Math.min(1, k / 0.35), 2);
+      } else o.scale.setScalar(fz);
     }
     towerObjs.forEach((o, id) => { if (!seen.has(id)) { scene.remove(o); towerObjs.delete(id); } });
   }
@@ -380,9 +393,9 @@
         enemyObjs.set(e.uid, o);
         scene.add(o);
       }
-      const sink = e.falling ? -e.falling * 0.5 : 0;
+      const sink = e.falling ? -(e.falling * 0.15 + e.falling * e.falling * 0.025) : 0; // accelerates as it falls (ease in)
       o.position.copy(R.toWorld(e.x, e.y, sink));
-      const sc = e.falling ? Math.max(0.1, 1 - e.falling / 30) : 1;
+      const sc = e.falling ? Math.max(0.1, 1 - KD.Anim.ease.inCubic(Math.min(1, e.falling / 30))) : 1;
       o.scale.setScalar(sc * (e.def.scale || 1));
       o.visible = !(e.invuln > 0 && (G.frame >> 2) % 2);
       if (KD.animateEnemy) KD.animateEnemy(o, e, G.frame, R); else animateDefaultEnemy(o, e, G.frame);
@@ -451,10 +464,12 @@
         g.strokeStyle = p.color; g.lineWidth = p.size;
         g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - p.vx * 4, s.y - p.vy * 4); g.stroke();
       } else if (p.kind === 'star') {
-        star(g, s.x, s.y, p.size * (1.4 - a * 0.4), p.color);
+        const pr = 1 - a; // 0..1 over its life
+        const ss = pr < 0.25 ? KD.Anim.ease.outBack(pr / 0.25) * 1.25 : 1.25 - 0.45 * KD.Anim.ease.inCubic((pr - 0.25) / 0.75);
+        star(g, s.x, s.y, p.size * ss, p.color);
       } else if (p.kind === 'ring') {
         g.strokeStyle = p.color; g.lineWidth = 3;
-        const rr = project(p.x + p.r * (1 - a * 0.5), p.y, 0.2);
+        const rr = project(p.x + p.r * (0.5 + 0.5 * KD.Anim.ease.outCubic(1 - a)), p.y, 0.2);
         g.beginPath(); g.ellipse(s.x, s.y, Math.abs(rr.x - s.x), Math.abs(rr.x - s.x) * 0.62, 0, 0, Math.PI * 2); g.stroke();
       } else {
         g.fillStyle = p.color;
@@ -470,11 +485,18 @@
       const s = project(e.x, e.y, h);
       const txt = Math.floor(e.percent) + '%';
       const size = e.def.boss ? 18 : 13;
+      // the % label punches up when it climbs (stretch), then springs back (follow-through)
+      const pa = e._pctAnim || (e._pctAnim = { sp: KD.Anim.spring(), last: e.percent });
+      if (e.percent > pa.last + 0.5) KD.Anim.kick(pa.sp, Math.min(0.5, 0.08 + (e.percent - pa.last) * 0.012));
+      pa.last = e.percent;
+      const pk = KD.Anim.step(pa.sp, 0, 1, 0.25, 0.3);
+      g.save(); g.translate(s.x, s.y); g.scale(1 + pk * 0.6, 1 + pk);
       g.font = '900 ' + size + 'px "Trebuchet MS", system-ui, sans-serif';
       g.lineWidth = 4; g.strokeStyle = '#0b0b14';
-      g.strokeText(txt, s.x, s.y);
+      g.strokeText(txt, 0, 0);
       g.fillStyle = pctColor(e.percent);
-      g.fillText(txt, s.x, s.y);
+      g.fillText(txt, 0, 0);
+      g.restore();
       if (e.def.boss && e.stocks > 1) {
         for (let i = 0; i < e.stocks; i++) {
           g.fillStyle = '#ffd166'; g.beginPath(); g.arc(s.x - (e.stocks - 1) * 6 + i * 12, s.y - 16, 4, 0, Math.PI * 2); g.fill();
@@ -491,11 +513,19 @@
     }
     // floating text
     for (const t of G.texts) {
-      const s = project(t.x, t.y, 3);
-      g.globalAlpha = Math.min(1, t.life / 20);
+      const E = KD.Anim.ease;
+      const age = Math.max(0, 50 - t.life), k = Math.min(1, age / 50);
+      // the sim moves text up linearly; draw it on an ease-out curve instead
+      const y = t.y + age * 0.6 - 30 * E.outCubic(k);
+      const s = project(t.x, y, 3);
+      g.globalAlpha = t.life < 18 ? E.outCubic(t.life / 18) : 1;
+      const pop = Math.min(1, age / 9);
+      const sc = E.outBack(pop), sq = (1 - pop) * 0.35;
+      g.save(); g.translate(s.x, s.y); g.scale(sc * (1 + sq), sc * (1 - sq * 0.6));
       g.font = '900 ' + Math.round(14 * t.scale) + 'px "Trebuchet MS", system-ui, sans-serif';
       g.lineWidth = 4; g.strokeStyle = '#0b0b14';
-      g.strokeText(t.s, s.x, s.y); g.fillStyle = t.color; g.fillText(t.s, s.x, s.y);
+      g.strokeText(t.s, 0, 0); g.fillStyle = t.color; g.fillText(t.s, 0, 0);
+      g.restore();
     }
     g.globalAlpha = 1;
   }
@@ -544,8 +574,28 @@
     if (!G) { renderer.render(scene, camera); octx.clearRect(0, 0, KD.W, KD.H); return; }
     if (arenaFor !== G) buildArena(G);
     moverMeshes.forEach(({ m, mesh }) => mesh.position.copy(R.toWorld(m.rect[0] + m.rect[2] / 2, m.rect[1] + m.rect[3] / 2, -1.25)));
-    if (portal) portal.rotation.x = G.frame * 0.03;
-    if (baseMesh) { baseMesh.rotation.y = G.frame * 0.02; baseMesh.position.y = 3.5 + Math.sin(G.frame * 0.05) * 0.4; }
+    {
+      const A = KD.Anim;
+      // portal swells and squashes each time something comes through
+      if (portal) {
+        const pu = portal.userData;
+        if (pu.lastSpawn !== undefined && G.enemies.length > pu.lastCount) A.kick(pu.sp || (pu.sp = A.spring()), 0.12);
+        pu.lastCount = G.enemies.length; pu.lastSpawn = 1;
+        const ps = A.step(pu.sp || (pu.sp = A.spring()), 0, 1, 0.2, 0.25);
+        portal.rotation.x = G.frame * 0.03;
+        portal.scale.set(1 + ps, 1 - ps * 0.6, 1 + ps);
+      }
+      // base crystal: eased float, squash and wobble when a stock is lost
+      if (baseMesh) {
+        const bu = baseMesh.userData;
+        if (bu.stocks !== undefined && G.stocks < bu.stocks) A.kick(bu.sp || (bu.sp = A.spring()), -0.3);
+        bu.stocks = G.stocks;
+        const bs = A.step(bu.sp || (bu.sp = A.spring()), 0, 1, 0.16, 0.18);
+        baseMesh.rotation.y = G.frame * 0.02 + bs * 2;
+        baseMesh.position.y = 3.5 + Math.sin(G.frame * 0.05) * 0.4;
+        A.squash(baseMesh, bs);
+      }
+    }
     if (keeperObj) keeperObj.userData.animate(G.frame / 60, false);
     syncTempPits(G);
     if (KD.StageRender && KD.StageRender.animate) {

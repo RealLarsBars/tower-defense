@@ -74,7 +74,12 @@
     frame++;
     objs.forEach(function (x) {
       if (x.t) { x.t.state = state; KD.animateTower(x.o, x.t, frame, R); }
-      else x.o.userData.animate(frame / 60, false);
+      else {
+        var walk = params.has('walk') && (frame % 240) < 160;
+        var hop = walk ? Math.abs(Math.sin(frame / 11)) : 0;
+        x.o.position.y = hop * 1.1;
+        x.o.userData.animate(frame / 60, walk, hop);
+      }
     });
     camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist + 1.5, Math.cos(yaw) * Math.cos(pitch) * dist);
     camera.lookAt(0, 1.8, 0);
