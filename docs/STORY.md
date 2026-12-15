@@ -30,8 +30,8 @@ Tonight it reopens, and the **Driftborn** start climbing up from the Underdraft.
 | --- | --- | --- | --- | --- |
 | 1 | Breakwater Plaza (`flat`) | Opening Night, Heavy Weather, Grumble | Jabber, Slugger, Spinner | Grumble (shield + armor) |
 | 2 | The Sieve (`pits`) | Mind the Gaps, Rival Night, What the Sieve Holds | Spiker, Grabber | The Sifter (hovers over pits, spawns Floaters) |
-| 3 | Tidewheel (`moving`) | Clockwork Crowd, Iron Tide, Tidecaller | Zapper | Tidecaller Moss (reverses the platform) |
-| 4 | The Underdraft (`flat`, dark theme, low gravity) | Below the Blast Line, Every Keeper, The Champion Who Fell | | Marrow Vane (3 phases) |
+| 3 | Tidewheel (`moving`) | Clockwork Crowd, Iron Tide, Tidecaller | Zapper, Gale, Trapper | Tidecaller Moss (reverses the platform) |
+| 4 | The Underdraft (`flat`, dark theme, low gravity) | Below the Blast Line, Every Keeper, The Champion Who Fell | Tether, Coach | Marrow Vane (3 phases) |
 | Epilogue | Breakwater Plaza | Exhibition: Endless | | |
 
 Each stage has its own modifier (crosswind, half coins, double-speed platform,

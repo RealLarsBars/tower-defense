@@ -14,7 +14,7 @@
 // Ids used here that other modules own (keep them in sync):
 //   arenas:  'flat' (Breakwater Plaza), 'pits' (The Sieve), 'moving' (Tidewheel); the finale reuses 'flat'
 //            with theme: 'underdraft' (dark palette + low_gravity modifier)
-//   towers:  jabber, slugger, spinner, spiker, grabber, zapper
+//   towers:  jabber, slugger, spinner, spiker, grabber, zapper, gale, trapper, tether, coach
 //   enemies: blob, brick, bouncer, guard, floater, armored, plus bosses listed in StoryData.bosses
 //
 // stage.bonus is an optional third-star objective. The engine reports stats in
@@ -126,14 +126,14 @@
         },
         {
           id: '3-2', title: 'Iron Tide', arena: 'moving', waves: 6,
-          enemies: ['armored', 'brick', 'guard', 'floater'],
+          enemies: ['armored', 'brick', 'guard', 'floater'], unlocks: ['gale'],
           modifiers: ['fast_platform'],
           goal: 'Survive 6 waves with the platform at double speed.',
           intro: 'c3s2_intro', barks: { 1: 'c3s2_w1', 4: 'c3s2_w4' }, outro: 'c3s2_outro',
         },
         {
           id: '3-3', title: 'Tidecaller', arena: 'moving', waves: 7, boss: 'tidecaller',
-          enemies: ['armored', 'guard', 'floater', 'bouncer', 'brick'],
+          enemies: ['armored', 'guard', 'floater', 'bouncer', 'brick'], unlocks: ['trapper'],
           goal: 'Defeat Tidecaller Moss on wave 7.',
           intro: 'c3s3_intro', barks: { 3: 'c3s3_w3' }, bossIntro: 'c3s3_boss', outro: 'c3s3_outro',
         },
@@ -148,14 +148,14 @@
         {
           id: '4-1', title: 'Below the Blast Line', arena: 'flat', theme: 'underdraft', waves: 6,
           enemies: ['blob', 'brick', 'bouncer', 'guard', 'floater', 'armored'],
-          modifiers: ['low_gravity'],
+          modifiers: ['low_gravity'], unlocks: ['tether'],
           goal: 'Survive 6 waves in low gravity. Everything flies farther, yours and theirs.',
           intro: 'c4s1_intro', barks: { 2: 'c4s1_w2', 5: 'c4s1_w5' }, outro: 'c4s1_outro',
         },
         {
           id: '4-2', title: 'Every Keeper', arena: 'flat', theme: 'underdraft', waves: 7,
           enemies: ['blob', 'brick', 'bouncer', 'guard', 'floater', 'armored'],
-          modifiers: ['low_gravity', 'mixed_waves'],
+          modifiers: ['low_gravity', 'mixed_waves'], unlocks: ['coach'],
           goal: 'Survive 7 mixed waves. Your allies each add a perk based on your choices.',
           intro: 'c4s2_intro', barks: { 3: 'c4s2_w3', 6: 'c4s2_w6' }, outro: 'c4s2_outro',
           perks: [
@@ -376,6 +376,7 @@
       { narrate: 'The motor spins too fast tonight. The whole arena whirs like a fan.' },
       { who: 'dace', text: 'Armored ones incoming. Super armor. They don\'t flinch until they\'re above twenty percent.', if: 'dace_ally' },
       { who: 'tilly', text: 'Armored ones incoming. They ignore light hits until they\'ve taken some damage. Build them up, then hit hard.', ifNot: 'dace_ally' },
+      { who: 'wren', text: 'And for the Floaters: a Gale. It\'s a big fan. Floaters drift back on stage, so blow them the other way.' },
       { who: 'pip', text: 'Tilly. Can I say something?' },
       { who: 'tilly', text: 'You always say something.' },
       { who: 'pip', text: 'I can run faster. Wren left a dial in my back. It says "do not". Can I?' },
@@ -403,6 +404,7 @@
       { narrate: 'Moss doesn\'t answer. The Tidewheel starts to turn backwards.' },
       { who: 'wren', text: 'He can flip the platform! Anything you launch along it gets dragged back on stage!', ifNot: 'wren_trusted' },
       { who: 'wren', text: 'He\'s flipping the platform, but so can we! I rigged the motor. Every time he flips it, I flip it back!', if: 'wren_trusted' },
+      { who: 'tilly', text: 'Take my old Trappers. Lay them on the path. If the floor won\'t hold still, at least his Driftborn will.' },
     ],
     c3s3_w3: [{ bark: true }, { who: 'pip', text: 'The floor is going the wrong way! I am going the wrong way!' }],
     c3s3_boss: [
@@ -423,6 +425,7 @@
       { narrate: 'Below every arena runs the Anchor Line, one great chain holding the Ringworks up. You ride a maintenance lift down past the blast line, into the Underdraft.' },
       { who: 'wren', text: 'Gravity is weaker down here. Everything you launch flies farther. Everything they do too.' },
       { who: 'pip', text: 'I feel floaty. I feel like a balloon. A balloon with fists.' },
+      { who: 'wren', text: 'Remember the rope that caught Moss? I built it into a tower. A Tether hooks an enemy, drags it in and makes it lighter. Light things fly.' },
       { who: 'tilly', text: 'Keep your guard up, rookie. Vane will throw everything at us before we reach the anchor.' },
     ],
     c4s1_w2: [{ bark: true }, { who: 'wren', text: 'Low gravity: Floaters recover even more easily. Finish them hard or not at all.' }],
@@ -441,6 +444,7 @@
       { who: 'wren', text: 'Rigged gear\'s here too. Spare parts are on the house tonight.', if: 'wren_trusted' },
       { who: 'pip', text: 'I\'m still overclocked! I am SO overclocked!', if: 'pip_overclock' },
       { who: 'tilly', text: 'Old moves for the last night. Watch me, rookie.', if: 'tilly_old_moves' },
+      { who: 'tilly', text: 'And I\'m done watching from the booth. Put me on the field as a Coach. Every striker near me hits harder.' },
       { narrate: 'Everyone who stood with you lends a hand. Check your perks before the first wave.' },
     ],
     c4s2_w3: [{ bark: true }, { who: 'pip', text: 'They\'re mixing everything! Shields AND armor AND bouncing! That\'s so many ands!' }],
