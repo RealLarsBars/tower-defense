@@ -26,7 +26,7 @@ opening `dev/progress-demo.html`.
 - **Challenges.** 14 one-time goals that pay gears.
 - **Arena unlocks.** Quarry Gaps opens at Rank 4 or by reaching wave 10 on
   Rooftop Ring. Cargo Lift opens at Rank 8 or by winning on Quarry Gaps.
-- **Towers.** Jabber and Slugger from the start; the others open by Rank or by
+- **Towers.** Jabber and Slugger from the start; the other eight open by Rank (2 to 16) or by
   story chapter (`KD.Story.unlockedTowers()`), whichever comes first.
 
 ## Saves and save codes

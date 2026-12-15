@@ -29,7 +29,11 @@
     { id: 'spinner', name: 'Spinner', rank: 2, blurb: 'Spinning hitbox that shoves crowds back down the path.' },
     { id: 'zapper',  name: 'Zapper',  rank: 3, blurb: 'Ranged pellets. Freezes on hit and cracks shields.' },
     { id: 'grabber', name: 'Grabber', rank: 5, blurb: 'Grabs and throws enemies where you aim it.' },
-    { id: 'spiker',  name: 'Spiker',  rank: 7, blurb: 'Downward spike. Instant KO over a pit.' }
+    { id: 'spiker',  name: 'Spiker',  rank: 7, blurb: 'Downward spike. Instant KO over a pit.' },
+    { id: 'gale',    name: 'Gale',    rank: 10, blurb: 'A fan that blows a cone of wind. Higher % enemies blow farther.' },
+    { id: 'trapper', name: 'Trapper', rank: 12, blurb: 'Drops traps on the path that work while it reloads.' },
+    { id: 'tether',  name: 'Tether',  rank: 14, blurb: 'Fires a chain hook that drags an enemy back toward it.' },
+    { id: 'coach',   name: 'Coach',   rank: 16, blurb: 'Never attacks. Buffs every tower in its aura.' }
   ];
 
   // Arenas unlock by rank OR by a milestone, whichever comes first.
@@ -311,6 +315,12 @@
     return '';
   }
 
+  function allowedTowers() {
+    var ids = TOWERS.filter(function (t) { return isUnlocked('tower', t.id); }).map(function (t) { return t.id; });
+    storyTowers().forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+    return ids;
+  }
+
   // Everything currently unlocked, as "kind:id" keys.
   function unlockedKeys() {
     var keys = [];
@@ -407,7 +417,7 @@
       mutatorIds: muts,
       stocks: diff.stocks + mods.bonusStocks,
       startCoinsBonus: mods.startCoins,
-      towers: TOWERS.filter(function (t) { return isUnlocked('tower', t.id); }).map(function (t) { return t.id; }),
+      towers: allowedTowers(),
       enemy: {
         weightMult: diff.weightMult,
         speedMult: diff.speedMult * mods.enemySpeedMult,
@@ -602,7 +612,7 @@
     load: load, get: get, persist: persist, exportSave: exportSave, importSave: importSave, resetSave: resetSave,
     // rank and unlocks
     rank: rank, rankInfo: function () { return rankInfo(get().xp); }, xpForRank: xpForRank,
-    isUnlocked: isUnlocked, nameForKey: nameForKey, unlockText: unlockText, unlockedKeys: unlockedKeys,
+    isUnlocked: isUnlocked, allowedTowers: allowedTowers, nameForKey: nameForKey, unlockText: unlockText, unlockedKeys: unlockedKeys,
     totalStars: function () { return totalStars(get()); }, maxStars: maxStars,
     record: function (a, d) { var r = (get().records[a] || {})[d]; return r || { stars: 0, bestWave: 0, wins: 0 }; },
     // perks
