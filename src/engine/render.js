@@ -19,7 +19,7 @@
   let renderer, scene, camera, overlay, octx, ground, raycaster, gradTex;
   let arenaGroup = null, arenaFor = null;
   const towerObjs = new Map(), enemyObjs = new Map();
-  let ghost = null, ghostType = null, rangeRing = null, baseMesh = null, portal = null;
+  let ghost = null, ghostType = null, rangeRing = null, baseMesh = null, portal = null, keeperObj = null;
   const moverMeshes = [];
   const tempPitMeshes = []; // temporary pits (Spiker craters, arena.addPit)
   const camBase = new (window.THREE ? THREE.Vector3 : Object)();
@@ -200,6 +200,14 @@
     baseMesh = R.toonMesh(new THREE.OctahedronGeometry(2.6), 0x00f5d4);
     baseMesh.position.copy(R.toWorld(pN[0], pN[1], 3.5));
     arenaGroup.add(baseMesh);
+    // the Keeper (a wizard) stands behind the crystal, staff raised
+    keeperObj = null;
+    if (KD.buildKeeperMesh) {
+      keeperObj = KD.buildKeeperMesh(THREE, R.toonMesh);
+      keeperObj.position.copy(R.toWorld(pN[0], pN[1], 0)).add(new THREE.Vector3(-2.2, 0, -3.2));
+      keeperObj.scale.setScalar(0.9);
+      arenaGroup.add(keeperObj);
+    }
     // distant floating rocks for depth
     const rng = KD.mulberry32(7);
     for (let i = 0; i < 14; i++) {
@@ -538,6 +546,7 @@
     moverMeshes.forEach(({ m, mesh }) => mesh.position.copy(R.toWorld(m.rect[0] + m.rect[2] / 2, m.rect[1] + m.rect[3] / 2, -1.25)));
     if (portal) portal.rotation.x = G.frame * 0.03;
     if (baseMesh) { baseMesh.rotation.y = G.frame * 0.02; baseMesh.position.y = 3.5 + Math.sin(G.frame * 0.05) * 0.4; }
+    if (keeperObj) keeperObj.userData.animate(G.frame / 60, false);
     syncTempPits(G);
     if (KD.StageRender && KD.StageRender.animate) {
       try { KD.StageRender.animate(G, R, camera); } catch (err) { console.error('[KD] StageRender.animate failed', err); }
