@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Knockout Defense: progression demo</title>
+<style>
+  body { margin: 0; background: #0c0f1a; }
+  #sim { position: fixed; right: 12px; top: 64px; z-index: 70; background: #000c; color: #fff; padding: 10px; border-radius: 8px; font: 12px system-ui; }
+  #sim button { display: block; width: 100%; margin-top: 4px; }
+</style>
+</head>
+<body>
+<!-- Dev page: try the hub and run summary without the engine. Not shipped in the game. -->
+<div id="sim">
+  <b>Dev: fake a run</b>
+  <button data-r="lose">Lose on wave 7</button>
+  <button data-r="win">Win, 1 stock lost</button>
+  <button data-r="flawless">Win flawless</button>
+  <button data-r="gears">+2000 gears</button>
+</div>
+<script src="../src/progress.js"></script>
+<script src="../src/hub.js"></script>
+<script>
+  var last = { arenaId: 'flat', difficultyId: 'standard', mutatorIds: [] };
+  function hub() {
+    Progress.openHub(document.body, {
+      onPlay: function (a, d, m) { last = { arenaId: a, difficultyId: d, mutatorIds: m }; console.log('play', a, d, m, Progress.getRunConfig(a, d, m)); hub(); }
+    });
+  }
+  document.getElementById('sim').addEventListener('click', function (e) {
+    var k = e.target.dataset.r; if (!k) return;
+    if (k === 'gears') { Progress.get().gears += 2000; Progress.persist(); Progress.refreshHub(); return; }
+    Progress.closeHub();
+    var won = k !== 'lose';
+    var res = Progress.recordRun(Object.assign({}, last, {
+      wavesCleared: won ? 20 : 6, totalWaves: 20, won: won,
+      stocksLost: k === 'flawless' ? 0 : won ? 1 : 4,
+      kos: won ? 260 : 70, bossKOs: won ? 4 : 1, timeMs: 11 * 60000
+    }));
+    Progress.showRunSummary(res, hub);
+  });
+  hub();
+</script>
+</body>
+</html>
