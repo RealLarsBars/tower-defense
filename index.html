@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knockout Defense</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="kd-root">
+  <div id="kd-stage"><div id="kd-overlay"></div></div>
+  <div id="kd-side"></div>
+</div>
+<div id="kd-bosskey">
+  <h1>Q4 planning notes</h1>
+  <ul>
+    <li>Review open action items from last sync</li>
+    <li>Confirm owners for the January milestones</li>
+    <li>Draft budget assumptions and share for comment</li>
+    <li>Follow up on vendor timelines</li>
+  </ul>
+  <p style="color:#999;font-size:12px">Press B to return.</p>
+</div>
+<script>
+// Load order: engine core, Three.js, feature files (each optional), then the engine.
+(function () {
+  var scripts = [
+    'src/engine/core.js',
+    'vendor/three.min.js',
+    // feature files from the other threads; missing ones are skipped
+    '?src/progress.js',
+    '?src/hub.js',
+    '?src/towers.js',
+    '?src/enemies.js',
+    '?src/waves.js',
+    '?src/story-data.js',
+    '?src/story.js',
+    'src/engine/game.js',
+    'src/engine/render.js',
+    'src/engine/ui.js'
+  ];
+  function next(i) {
+    if (i >= scripts.length) { window.KD.UI.init(); return; }
+    var src = scripts[i], optional = src[0] === '?';
+    if (optional) src = src.slice(1);
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = function () { next(i + 1); };
+    s.onerror = function () { if (!optional) console.error('Failed to load ' + src); next(i + 1); };
+    document.body.appendChild(s);
+  }
+  next(0);
+})();
+</script>
+</body>
+</html>
