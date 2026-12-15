@@ -189,6 +189,7 @@
       return '<button class="kd-tower' + (G.placing === id ? ' on' : '') + (G.coins < cost ? ' poor' : '') + '" data-build="' + id + '" title="' + esc(d.desc || '') + '">' +
         '<i style="background:' + esc(d.color || '#999') + '"></i><b>' + esc(d.name || id) + '</b><span>' + cost + '</span><kbd>' + (i < 9 ? i + 1 : '') + '</kbd></button>';
     }).join('') + '</div>';
+    if (KD.Stage && KD.Stage.sideHtml) { try { html += KD.Stage.sideHtml(G) || ''; } catch (err) { console.error(err); } }
     html += '<div class="kd-sel">' + (sel ? selPanel(G, sel) : '<p class="kd-hint">Pick a striker, then click the ground beside the path. Click a striker to upgrade it.</p>') + '</div>';
     side.innerHTML = html;
   }

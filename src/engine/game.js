@@ -136,7 +136,12 @@
     KD.ENEMIES = KD.ENEMIES || {};
     for (const k in KD.FALLBACK_ENEMIES) if (!KD.ENEMIES[k]) KD.ENEMIES[k] = KD.FALLBACK_ENEMIES[k];
 
-    const arenaDef = KD.ARENAS[arenaId] || KD.ARENAS.flat;
+    // Stage worlds (src/stages.js) may swap in a themed arena for a story stage.
+    let pickId = arenaId;
+    if (KD.Stage && KD.Stage.arenaFor) {
+      try { pickId = KD.Stage.arenaFor(arenaId, opts.story) || arenaId; } catch (err) { console.error('[KD] Stage.arenaFor failed', err); }
+    }
+    const arenaDef = KD.ARENAS[pickId] || KD.ARENAS[arenaId] || KD.ARENAS.flat;
     const rawCfg = (window.Progress && Progress.getRunConfig)
       ? Progress.getRunConfig(arenaDef.id, difficultyId, mutatorIds)
       : defaultRunConfig(arenaDef.id, difficultyId, mutatorIds);
@@ -156,6 +161,7 @@
     }
     arena.blast = { x: -60, y: -60, w: KD.W + 120, h: KD.H + 120 };
     arena.tempPits = [];
+    arena.holes = arena.holes || []; // dynamic rect holes {rect, open} (trapdoors, thin ice)
     arena.pathDirAt = (e) => { const s = pathSeg(G.path, typeof e === 'number' ? e : e.pathDist); return { x: s.dx, y: s.dy }; };
     arena.isPit = (x, y) => !onGround(x, y);
     arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120) }); };
@@ -175,6 +181,7 @@
     };
     G.rng = KD.mulberry32(G.rngSeed);
     G.ctx = makeCtx();
+    stageHook('setup', opts.story || null);
 
     if (opts.resume) restore(opts.resume);
     KD.emit('runStart', { arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds });
@@ -182,6 +189,13 @@
     if (KD.UI) KD.UI.onRunStart(G);
     return G;
   };
+
+  // ---------- stage hook: interactive stage elements (src/stages.js) ----------
+  function stageHook(name, a, b, c) {
+    const S = KD.Stage;
+    if (!S || typeof S[name] !== 'function') return undefined;
+    try { return S[name](G.ctx, a, b, c); } catch (err) { console.error('[KD] Stage.' + name + ' failed', err); return undefined; }
+  }
 
   // ---------- story hook: pauses the sim until done() ----------
   function storyEvent(name, data) {
@@ -219,7 +233,7 @@
       spawn: (typeId, o) => spawnEnemy(typeId, o),
       enemiesNear: (x, y, r) => G.enemies.filter((e) => !e.dead && !e.falling && dist(x, y, e.x, e.y) <= r + (e.radius || 0)),
       stunTower: (t, frames) => { t.stun = Math.max(t.stun || 0, frames); },
-      hit: (e, h) => applyHit(e, h),
+      hit: (e, h) => hitHooked(e, h),
       projectile: (p) => addProjectile(p),
       spend: (n) => { if (G.coins < n) return false; G.coins -= n; return true; },
       gain: (n) => { G.coins += n; },
@@ -232,6 +246,8 @@
       },
       bossPhase: (phase, e) => { KD.emit('bossPhase', { phase, enemy: e }); storyEvent('bossPhase', { phase, enemy: e }); },
       shake: (n) => { if (KD.settings.shake) G.shake = Math.max(G.shake, n); },
+      ko: (e, why) => { if (e && !e.dead) ko(e, why || 'stage'); },
+      fall: (e, why) => { if (e && !e.dead && !e.falling) startFall(e, why || 'fall'); },
     };
     return ctx;
   }
@@ -241,6 +257,7 @@
     const a = G.arena;
     for (const p of a.pits) if (rectHas(p, x, y)) return false;
     for (const p of a.tempPits) if (dist(x, y, p.x, p.y) <= p.r) return false;
+    for (const h of a.holes) if (h.open && rectHas(h.rect, x, y)) return false;
     for (const p of a.plats) if (rectHas(p, x, y)) return true;
     for (const m of a.movers) if (rectHas(m.rect, x, y)) return true;
     return false;
@@ -308,6 +325,11 @@
     if (KD.EnemyAI && KD.EnemyAI.modifyHit) {
       try { h = KD.EnemyAI.modifyHit(e, h, G.ctx); } catch (err) { console.error('[KD] modifyHit failed', err); }
       if (!h) { fx('block', e.x, e.y); return null; }
+    }
+    if (KD.Stage && KD.Stage.modifyHit) {
+      const h2 = stageHook('modifyHit', e, h);
+      if (h2 === null) return null;
+      if (h2) h = h2;
     }
     const M = G.mods;
     const kd = e.kd || {};
@@ -377,7 +399,7 @@
     const v = kb * KD.KB_SPEED * (1 + num(kd.launchBoost, 0));
     e.vx = Math.cos(h.angle) * v;
     e.vy = Math.sin(h.angle) * v;
-    e.hitstun = Math.max(e.hitstun, KD.hitstun(kb));
+    e.hitstun = Math.max(e.hitstun, Math.floor(KD.hitstun(kb) * num(G.arena.hitstunMult, 1)));
     e.airborne = e.hitstun > 0;
     e.recovering = false;
     if (kb > 90) { fx('bigHit', e.x, e.y, { angle: h.angle }); G.ctx.shake(Math.min(8, kb / 30)); }
@@ -385,6 +407,12 @@
     if (crit) floatText('CRIT', e.x, e.y - 30, '#ffb703');
     sound(kb > 90 ? 120 : 320, 0.04);
     return { kb, crit };
+  }
+
+  function hitHooked(e, h) {
+    const r = applyHit(e, h);
+    if (r) stageHook('onHit', e, h, r);
+    return r;
   }
 
   function startFall(e, why) {
@@ -453,7 +481,7 @@
     if (moving) {
       e.x += e.vx; e.y += e.vy;
       if (e.airborne && A.wind) e.vx += A.wind;
-      const f = num(A.friction, KD.FRICTION);
+      const f = e.airborne ? num(A.airFriction, num(A.friction, KD.FRICTION)) : num(A.friction, KD.FRICTION);
       e.vx *= f; e.vy *= f;
       if (e.hitstun > 0) e.hitstun--;
       e.airborne = e.hitstun > 0;
@@ -605,7 +633,7 @@
 
   function defaultFire(t, target) {
     const d = t.def;
-    const hit = (e, ang) => applyHit(e, {
+    const hit = (e, ang) => hitHooked(e, {
       damage: Game.towerStat(t, 'damage'), baseKb: Game.towerStat(t, 'baseKb'),
       kbGrowth: Game.towerStat(t, 'kbGrowth'), angle: ang, tower: t,
     });
@@ -691,6 +719,7 @@
       }
     }
     G.schedule.sort((a, b) => a.at - b.at);
+    stageHook('onWave', G.wave + 1, w);
     KD.emit('waveStart', { wave: G.wave + 1, total: G.waves.length, def: w });
     storyEvent('waveStart', { wave: G.wave + 1, total: G.waves.length, def: w });
     return true;
@@ -719,7 +748,7 @@
     const summary = {
       arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds,
       wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
-      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won,
+      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won, story: !!G.story,
       timeMs: Math.round(performance.now() - G.startTime),
       story: !!G.story,
       stageId: G.story ? G.story.stageId || G.story.id || null : null,
@@ -769,6 +798,7 @@
       }
     } else if (G.phase === 'build' && G.autoTimer > 0 && --G.autoTimer === 0) Game.startWave();
 
+    stageHook('update');
     for (const t of G.towers) updateTower(t);
     for (const e of G.enemies) { updateEnemy(e); if (G.over) return; }
     for (const p of G.projectiles) updateProjectile(p);

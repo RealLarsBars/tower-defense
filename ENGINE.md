@@ -10,7 +10,7 @@ folder.
 
 1. `src/engine/core.js`: namespace, event bus, math, knockback formula, arenas, fallback content
 2. `vendor/three.min.js`: Three.js r149 (MIT, see `vendor/THREE-LICENSE`)
-3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`
+3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`, `src/stages.js`, `src/stage-render.js`
 4. `src/engine/game.js`: simulation; `src/engine/render.js`: cel-shaded 3D + 2D overlay; `src/engine/ui.js`: HUD, input, pause, boss key, main loop
 
 ## Units
@@ -50,10 +50,16 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 - **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun` (summary includes `story` and `stageId` for campaign stages), `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
 - **3D looks** `KD.buildTowerMesh(THREE, t, R)`, `KD.buildEnemyMesh(THREE, e, R)`, `KD.animateTower(obj, t, frame, R)`, `KD.animateEnemy(obj, e, frame, R)`. Use `R.toonMesh(geometry, color)` for cel shading with an ink outline.
 
+- **Stage** (`src/stages.js`, see `docs/STAGES.md`) `KD.Stage.arenaFor(arenaId, story) -> arenaId` (story stages pick their world arena by `story.theme`),
+  `setup(ctx, story)` at run start, `update(ctx)` every step before towers, `modifyHit(ctx, e, hit)` after `EnemyAI.modifyHit` (return the hit, or null to block),
+  `onHit(ctx, e, hit, result)` after every `ctx.hit`, `onWave(ctx, n)` at wave start, `sideHtml(G)` for the side panel.
+  Rendering: `KD.StageRender.build(THREE, G, R, arenaGroup)`, `animate(G, R, camera)`, `camera(G, camera)`, `overlay(g, G, project)`, `fx(name, add, burst, o)` for unknown fx names.
+  Arena fields stages may set: `holes [{rect, open}]` (dynamic floor), `airFriction` (launched enemies), `hitstunMult`, `tilt`, `wind`, `blast`.
+
 ## ctx (world API passed to hooks)
 
-`bossPhase(phase, enemy)` (fires the story bossPhase event), `frame, mods, waveMods, arena, towers, enemies, pathLength, coins, stocks, cfg, rng(), pointAt(d), pathDirAt(d), distToPath(x,y), onGround(x,y), overVoid(x,y), nearestEdgeAngle(x,y), spawn(type, opts), enemiesNear(x,y,r), stunTower(t, frames), hit(e, h), push(e, dx, dy), projectile({x,y,vx,vy,radius,life,pierce,onHit}), spend(n), gain(n), fx(name,x,y,opts), text(str,x,y,color), shake(n)`.
-`ctx.arena` also has `pathDirAt(enemy|dist)`, `isPit(x,y)`, `addPit(x,y,r,frames)`, `blast {x,y,w,h}`, `plats`, `pits`, `movers`.
+`bossPhase(phase, enemy)` (fires the story bossPhase event), `ko(e, why)`, `fall(e, why)` (start a fall now), `frame, mods, waveMods, arena, towers, enemies, pathLength, coins, stocks, cfg, rng(), pointAt(d), pathDirAt(d), distToPath(x,y), onGround(x,y), overVoid(x,y), nearestEdgeAngle(x,y), spawn(type, opts), enemiesNear(x,y,r), stunTower(t, frames), hit(e, h), push(e, dx, dy), projectile({x,y,vx,vy,radius,life,pierce,onHit}), spend(n), gain(n), fx(name,x,y,opts), text(str,x,y,color), shake(n)`.
+`ctx.arena` also has `pathDirAt(enemy|dist)`, `isPit(x,y)`, `addPit(x,y,r,frames)` (drawn as a dark hole while open), `blast {x,y,w,h}`, `plats`, `pits`, `movers`, `holes`.
 
 ## Events
 

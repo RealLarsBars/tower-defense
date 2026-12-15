@@ -46,3 +46,6 @@ html, body { margin: 0; height: 100%; background: #07070d; overflow: hidden; fon
 #kd-bosskey.on { display: block; }
 #kd-bosskey h1 { font-size: 22px; font-weight: normal; border-bottom: 1px solid #ccc; padding-bottom: 8px; }
 #kd-bosskey li { margin: 6px 0; font-size: 14px; }
+.kd-stagechips { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 3px; }
+.kd-stagechips span { background: #1f2a3d; border: 1px solid #34507a; border-radius: 6px; padding: 1px 6px; font-size: 11px; color: #ffd166; cursor: help; }
+.kd-stagechips em { width: 100%; font-style: normal; font-size: 11px; color: #ff9ff3; }
