@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knockout Defense: Bestiary</title>
+<style>
+  :root { --bg: #14161f; --card: #1f2330; --ink: #eef0f6; --muted: #9aa1b5; --line: #2d3345; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 28px 32px 8px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: 0.5px; }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 760px; }
+  h2 { margin: 26px 32px 12px; font-size: 16px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 0 32px; }
+  .grid.big { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .view { height: 170px; background: radial-gradient(circle at 50% 65%, #39405a 0%, #262b3b 70%); }
+  .big .view { height: 230px; }
+  .info { padding: 10px 12px 12px; }
+  .name { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .tag { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; text-transform: uppercase; letter-spacing: 1px; }
+  .tag.mini { background: #f3722c33; color: #f9a26c; }
+  .tag.boss { background: #ffd16633; color: #ffd166; }
+  .desc { color: var(--muted); font-size: 12.5px; margin: 4px 0 8px; min-height: 34px; }
+  .stats { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; font-size: 11px; color: var(--muted); align-items: center; }
+  .bar { height: 6px; background: #2d3345; border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .chip { font-size: 10.5px; padding: 2px 7px; border-radius: 10px; background: #2d3345; color: #c9cee0; }
+  .phases { margin-top: 8px; font-size: 12px; }
+  .phases b { color: var(--ink); }
+  .mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 0 32px 40px; }
+  .mod { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .mod .ic { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #2d3345; margin-right: 6px; font-weight: 700; }
+  .mod p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  footer { padding: 0 32px 40px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<header>
+  <h1>Knockout Defense: Bestiary</h1>
+  <p>Every enemy you'll launch off the stage. No health bars: hits raise their damage %, and the higher it climbs, the farther your towers send them flying.</p>
+</header>
+<h2>Regulars</h2>
+<div class="grid" id="regulars"></div>
+<h2>Mini-bosses</h2>
+<div class="grid big" id="minis"></div>
+<h2>Bosses</h2>
+<div class="grid big" id="bosses"></div>
+<h2>Wave modifiers</h2>
+<div class="mods" id="mods"></div>
+<footer>All characters are original designs built from simple shapes in code.</footer>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/enemies.js"></script>
+<script src="src/waves.js"></script>
+<script src="src/enemy-models.js"></script>
+<script>
+(function () {
+const KD = window.KD;
+
+const TRAIT_LABELS = {
+  jump: 'Hops', shield: 'Shield', recover: 'Recovers', armor: 'Super armor', dash: 'Dashes',
+  healAura: 'Heals allies', weightAura: 'Weighs allies down', split: 'Splits', rage: 'Speeds up with %',
+  fade: 'Fades out', burrow: 'Burrows', reflect: 'Reflects shots', cargo: 'Carries passengers',
+  volatile: 'Explodes', jamAura: 'Jams towers', metal: 'Takes less %', regen: 'Regenerates',
+  leakCost: 'Extra stock cost', spawner: 'Summons', counter: 'Parries', shieldAura: 'Shields allies',
+  hasteAura: 'Hastes allies', blink: 'Teleports', grow: 'Grows heavier', hover: 'Hovers', undertow: 'Undertow', audit: 'Adapts per striker', frost: 'Frost breath', adapt: 'Goes immune', resetOnce: 'Second wind',
+};
+const chips = (traits) => Object.keys(traits || {}).map((k) => `<span class="chip">${TRAIT_LABELS[k] || k}${k === 'leakCost' ? ' ×' + traits[k] : ''}</span>`).join('');
+const pct = (v, max) => Math.max(6, Math.min(100, (v / max) * 100));
+
+const cards = [];
+for (const [id, d] of Object.entries(KD.ENEMIES)) {
+  const host = document.getElementById(d.boss ? 'bosses' : d.mini ? 'minis' : 'regulars');
+  const el = document.createElement('div');
+  el.className = 'card';
+  const tag = d.boss ? `<span class="tag boss">Boss · ${d.stocks} stocks</span>` : d.mini ? '<span class="tag mini">Mini-boss</span>' : '';
+  const phases = d.phases ? `<div class="phases">${d.phases.map((p, i) => `<div><b>Stock ${i + 1}: ${p.name}</b> · ${Object.keys(p.traits).map((k) => TRAIT_LABELS[k] || k).join(', ')}</div>`).join('')}</div>` : '';
+  el.innerHTML = `<div class="view"></div><div class="info">
+    <div class="name">${d.name} ${tag}</div>
+    <div class="desc">${d.desc}</div>
+    <div class="stats">
+      <span>Weight</span><div class="bar"><i style="width:${pct(d.weight, 230)}%;background:#e9c46a"></i></div>
+      <span>Speed</span><div class="bar"><i style="width:${pct(d.speed, 1.2)}%;background:#4cc9f0"></i></div>
+    </div>
+    ${phases || `<div class="chips">${chips(d.traits)}</div>`}
+  </div>`;
+  host.appendChild(el);
+  cards.push({ id, d, view: el.querySelector('.view') });
+}
+const modHost = document.getElementById('mods');
+for (const m of Object.values(KD.WAVE_MODS)) {
+  const el = document.createElement('div');
+  el.className = 'mod';
+  el.innerHTML = `<span class="ic">${m.icon}</span><b>${m.name}</b><p>${m.desc}</p>`;
+  modHost.appendChild(el);
+}
+
+// ---- one WebGL canvas, one scene per card, drawn with scissor rects
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+renderer.setScissorTest(true);
+renderer.setClearColor(0x000000, 0);
+
+for (const c of cards) {
+  const scene = new THREE.Scene();
+  // older Three.js (the vendored r149) uses legacy light units
+  const legacy = parseInt(THREE.REVISION, 10) < 155;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, legacy ? 0.55 : 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, legacy ? 0.8 : 2.4);
+  sun.position.set(3, 6, 5);
+  scene.add(sun);
+  const model = KD.buildEnemyModel(THREE, c.id);
+  const pivot = new THREE.Group();
+  pivot.add(model);
+  scene.add(pivot);
+  // ground disc
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+  model.userData.update(0);
+  const bb = new THREE.Box3().setFromObject(model);
+  const size = bb.getSize(new THREE.Vector3());
+  const center = bb.getCenter(new THREE.Vector3());
+  ground.scale.setScalar(Math.max(size.x, size.z) * 0.55);
+  ground.position.y = bb.min.y + 0.01;
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  const h = Math.max(size.y, size.x * 0.8) * 1.25;
+  const dist = h / (2 * Math.tan((camera.fov * Math.PI) / 360)) + size.z * 0.5;
+  camera.position.set(center.x + dist * 0.35, center.y + dist * 0.25, center.z + dist * 0.92);
+  camera.lookAt(center.x, center.y - size.y * 0.05, center.z);
+  Object.assign(c, { scene, camera, model, pivot });
+}
+
+let frame = 0;
+const params = new URLSearchParams(location.search);
+const still = params.has('still');
+function render() {
+  const w = canvas.clientWidth, hgt = canvas.clientHeight;
+  if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(hgt * renderer.getPixelRatio())) renderer.setSize(w, hgt, false);
+  renderer.setScissor(0, 0, w, hgt);
+  renderer.clear();
+  for (const c of cards) {
+    const r = c.view.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > hgt || r.right < 0 || r.left > w) continue;
+    c.model.userData.update(frame + c.id.length * 13);
+    if (!still) c.pivot.rotation.y = Math.sin(frame * 0.01 + c.id.length) * 0.5;
+    c.camera.aspect = r.width / r.height;
+    c.camera.updateProjectionMatrix();
+    const y = hgt - r.bottom;
+    renderer.setViewport(r.left, y, r.width, r.height);
+    renderer.setScissor(r.left, y, r.width, r.height);
+    renderer.render(c.scene, c.camera);
+  }
+  frame++;
+}
+function loop() { render(); requestAnimationFrame(loop); }
+window.__renderFrame = (f) => { frame = f; render(); };
+if (!still) loop(); else render();
+addEventListener('resize', render);
+addEventListener('scroll', render);
+})();
+</script>
+</body>
+</html>
