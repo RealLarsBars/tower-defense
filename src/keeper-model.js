@@ -64,16 +64,38 @@
 
     var shadowless = { body: body, eyes: eyes, gem: gem, star: star, tipG: tipG, staff: staff, tail: tail };
     g.userData.parts = shadowless;
-    g.userData.animate = function (t, walking) {
-      body.rotation.z = walking ? 0.08 * Math.sin(t * 12) : 0.03 * Math.sin(t * 1.6);
-      tipG.rotation.z = 0.12 * Math.sin(t * 2.2);
-      tail.rotation.x = walking ? 0.5 + 0.2 * Math.sin(t * 14) : 0.15 * Math.sin(t * 2);
-      gem.position.y = 3.6 + 0.12 * Math.sin(t * 3);
-      gem.rotation.y = t * 2;
-      gem.scale.setScalar(1 + 0.12 * Math.sin(t * 5));
+    // springs: ease in/out between idle and walking, squash and stretch on each hop,
+    // hat tip, scarf tail and staff lag behind the body (overlap / follow-through)
+    var A = KD.Anim;
+    var S = { lean: A.spring(), sq: A.spring(), hat: A.spring(), tail: A.spring(), staff: A.spring(), walk: A.spring(), hop: A.spring() };
+    var last = null;
+    g.userData.animate = function (t, walking, hop) {
+      var dt = last === null ? 1 : Math.max(0, Math.min(4, (t - last) * 60)); last = t;
+      var w = A.step(S.walk, walking ? 1 : 0, dt, 0.08, 0.55);             // eased start/stop
+      var leanT = w * 0.14 + w * 0.06 * Math.sin(t * 12);
+      A.step(S.lean, leanT, dt, 0.18, 0.5);
+      // hop: squash on contact, stretch on the way up, settle with overshoot
+      var h = hop === undefined ? 0 : hop;
+      var prevH = S.hop.x; S.hop.x = h; var hv = (h - prevH) / Math.max(dt, 0.001);
+      var sqT = walking ? (h < 0.12 ? -0.16 : Math.max(-0.05, Math.min(0.14, hv * 2.2))) : 0.025 * Math.sin(t * 2.2);
+      A.step(S.sq, sqT, dt, 0.35, 0.45);
+      body.rotation.x = S.lean.x;                    // lean forward into the walk (faces +Z)
+      A.squash(body, S.sq.x);
+      // overlap: each part trails the one before it
+      A.step(S.hat, S.lean.x + S.sq.x * 1.5, dt, 0.06, 0.12);
+      tipG.rotation.x = -0.45 - (S.hat.x - S.lean.x) * 2.2;
+      tipG.rotation.z = 0.1 * Math.sin(t * 1.7);
+      A.step(S.tail, S.lean.x * 3 + w * 0.6, dt, 0.05, 0.1);
+      tail.rotation.x = S.tail.x + 0.08 * Math.sin(t * (walking ? 11 : 2));
+      A.step(S.staff, S.lean.x * 0.8, dt, 0.1, 0.2);
+      staff.rotation.x = S.staff.x;
+      // crystal: eased float, spins faster when moving
+      gem.position.y = 3.6 + 0.12 * Math.sin(t * 2.4);
+      gem.rotation.y += (0.03 + w * 0.12) * dt;
+      var pulse = 1 + 0.1 * Math.sin(t * 4);
+      gem.scale.set(pulse, pulse * (1 + 0.06 * Math.sin(t * 4 - 0.6)), pulse);
       star.rotation.y = -t * 1.5;
-      staff.rotation.z = walking ? 0.12 * Math.sin(t * 12) : 0;
-      var blink = (t % 3.4) < 0.12;
+      var blink = (t % 3.4) < 0.1;
       eyes[0].scale.y = eyes[1].scale.y = blink ? 0.2 : 1.4;
     };
     return g;
@@ -92,7 +114,18 @@
     var eyeM = new THREE.MeshBasicMaterial({ color: 0xa8dcff });
     [-0.12, 0.12].forEach(function (dx) { var e = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.04), eyeM); e.position.set(dx, 0.08, 0.4); g.add(e); });
     var fists = [-1, 1].map(function (s) { var f = mk(new THREE.BoxGeometry(0.18, 0.16, 0.18), 0x5d6674, 1.12); f.position.set(s * 0.55, -0.05, 0.12); g.add(f); return f; });
-    g.userData.animate = function (t) { fists[0].position.z = 0.12 + 0.12 * Math.sin(t * 6); fists[1].position.z = 0.12 - 0.12 * Math.sin(t * 6); flag.rotation.y = 0.3 * Math.sin(t * 5); };
+    var A = KD.Anim, fz = [A.spring(0.12), A.spring(0.12)], fs = A.spring(), last = null;
+    g.userData.animate = function (t) {
+      var dt = last === null ? 1 : Math.max(0, Math.min(4, (t - last) * 60)); last = t;
+      // little jab pattern: fist one leads, fist two follows a beat later (overlap)
+      var beat = Math.floor(t * 3) % 4;
+      A.step(fz[0], beat === 1 ? 0.5 : 0.08, dt, 0.4, 0.6);
+      A.step(fz[1], beat === 2 ? 0.5 : 0.08, dt, 0.4, 0.6);
+      fists[0].position.z = fz[0].x; fists[1].position.z = fz[1].x;
+      A.squash(shaft, 0.06 * Math.sin(t * 3 * Math.PI * 2 / 2));
+      A.step(fs, g.rotation.y, dt, 0.05, 0.15);
+      flag.rotation.y = (fs.x - g.rotation.y) * 0.6 + 0.2 * Math.sin(t * 5);
+    };
     return g;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

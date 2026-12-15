@@ -468,7 +468,10 @@
   function stepWalk(dt) {
     if (!walking) return;
     const w = walking;
-    w.d = Math.min(w.len, w.d + w.speed * dt * (walkQueue.length ? 1.6 : 1));
+    // ease in at the start of a walk and ease out into the next stage
+    const edge = Math.min(w.d, w.len - w.d);
+    const easeMul = walkQueue.length ? 1 : Math.max(0.3, Math.min(1, edge / 3 + 0.3));
+    w.d = Math.min(w.len, w.d + w.speed * dt * (walkQueue.length ? 1.6 : 1) * easeMul);
     let d = w.d, i = 1;
     while (i < w.pts.length - 1 && d > w.pts[i].distanceTo(w.pts[i - 1])) { d -= w.pts[i].distanceTo(w.pts[i - 1]); i++; }
     const a = w.pts[i - 1], b = w.pts[i];
@@ -476,9 +479,18 @@
     token.position.copy(a).lerp(b, Math.min(1, d / seg));
     // hop: little bounces on bridges, one arc on island hops
     const hopLen = w.bridge ? 2 : w.len;
-    token.position.y += Math.abs(Math.sin((w.d / hopLen) * Math.PI)) * (w.bridge ? 0.7 : 1.6);
+    const hop = Math.abs(Math.sin((w.d / hopLen) * Math.PI));
+    token.position.y += hop * (w.bridge ? 0.7 : 1.6);
+    token.userData.hop = hop;
     const dx = b.x - a.x, dz = b.z - a.z;
-    if (dx || dz) token.rotation.y = Math.atan2(dx, dz);
+    if (dx || dz) {
+      // turn with an eased spring instead of snapping
+      const want = Math.atan2(dx, dz);
+      let diff = want - token.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      token.rotation.y += diff * Math.min(1, dt * 10);
+    }
     if (w.d >= w.len) {
       cur = w.to;
       token.position.copy(nodes[cur].pos);
@@ -755,7 +767,7 @@
     pip.position.set(token.position.x + Math.cos(t * 2) * 1.8, token.position.y + 2.6 + Math.sin(t * 4) * 0.25, token.position.z + Math.sin(t * 2) * 1.8);
     pip.rotation.y = -t * 2;
     if (pip.userData.animate) pip.userData.animate(t);
-    if (token.userData.wiz) token.userData.wiz.userData.animate(t, !!walking);
+    if (token.userData.wiz) token.userData.wiz.userData.animate(t, !!walking, walking ? token.userData.hop : 0);
 
     // ring under the selected stage, arrow above the next uncleared stage
     const here = walking ? walking.to : cur;
@@ -763,7 +775,14 @@
     ring.scale.setScalar((nodes[here].stage.boss ? 1.25 : 1) * (1 + Math.sin(t * 5) * 0.05));
     const nx = nodes.findIndex((n, i) => n.open && !starsOf(i) && !n.stage.endless);
     arrow.visible = nx >= 0 && nx !== here;
-    if (arrow.visible) { arrow.position.copy(nodes[nx].pos); arrow.position.y += 5 + Math.sin(t * 4) * 0.5; arrow.rotation.y = t * 2; }
+    if (arrow.visible) {
+      // bouncing arrow: eased arc, squash where it "lands", stretch as it leaves
+      const bb = Math.abs(Math.sin(t * 3));
+      arrow.position.copy(nodes[nx].pos); arrow.position.y += 4.4 + bb * 1.3;
+      const sqA = bb < 0.25 ? -(0.25 - bb) * 1.4 : (bb - 0.25) * 0.15;
+      if (KD.Anim) KD.Anim.squash(arrow, sqA);
+      arrow.rotation.y = t * 2;
+    }
     nodes.forEach((n, i) => { n.pad.scale.setScalar(i === hover ? 1.12 : 1); });
 
     // camera follows the token, with a drag offset

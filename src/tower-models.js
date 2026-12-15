@@ -125,9 +125,13 @@
         });
       });
     }
+    // roofs pivot at their base so they can lag behind the body (overlap)
     function roof(parent, r, h, y, color, sides, rot) {
+      var pg = new THREE.Group(); pg.position.y = y; parent.add(pg);
       var c = m(new THREE.ConeGeometry(r, h, sides || 12), color, 1.06, 'shingle', sides === 4 ? 3 : 5, 2);
-      c.position.y = y + h / 2; if (rot) c.rotation.y = rot; parent.add(c); return c;
+      c.position.y = h / 2; if (rot) c.rotation.y = rot; pg.add(c);
+      if (!P.top) P.top = pg;
+      return pg;
     }
     // living face on the +X side: glowing window eyes, angry brow, toothy door
     function face(parent, fx, fy, w) {
@@ -149,7 +153,7 @@
     function feet(parent, spread, reach) {
       [-1, 1].forEach(function (s) {
         var f = m(new THREE.BoxGeometry(0.62, 0.28, 0.42), STONE_D, 1.1, 'stone', 1, 1);
-        f.position.set(reach, 0.46, s * spread); parent.add(f);
+        f.position.set(reach, 0.46, s * spread); parent.add(f); (P.feet = P.feet || []).push(f);
       });
     }
 
@@ -191,7 +195,7 @@
         var pivot = new THREE.Group(); pivot.position.set(0.1, Y + 1.25, 0.82); body.add(pivot);
         var hinge = m(new THREE.CylinderGeometry(0.2, 0.2, 0.26, 10), IRON, 1.1); hinge.rotation.x = Math.PI / 2; pivot.add(hinge);
         var handle = m(new THREE.BoxGeometry(1.75, 0.2, 0.2), WOOD, 1.12, 'plank', 1, 1); handle.position.x = 0.88; pivot.add(handle);
-        var head = m(new THREE.BoxGeometry(0.85, 0.85, 0.85), 0x9a9284, 1.06, 'stone', 1, 1); head.position.x = 1.95; pivot.add(head);
+        var head = m(new THREE.BoxGeometry(0.85, 0.85, 0.85), 0x9a9284, 1.06, 'stone', 1, 1); head.position.x = 1.95; pivot.add(head); P.head = head;
         [-0.28, 0.28].forEach(function (dx) {
           var strap = R.toonMesh(new THREE.BoxGeometry(0.1, 0.9, 0.9), IRON, 0); strap.position.x = 1.95 + dx; pivot.add(strap);
         });
@@ -203,7 +207,7 @@
         var ledge = m(new THREE.CylinderGeometry(0.95, 0.85, 0.16, 16), STONE_D, 1.08); ledge.position.y = Y + 1.82; body.add(ledge);
         var spire = roof(body, 0.95, 1.55, Y + 1.9, col, 12);
         spire.rotation.z = 0.06;
-        var tip = R.toonMesh(new THREE.SphereGeometry(0.12, 8, 6), BRASS, 0); tip.position.set(-0.07, Y + 3.48, 0); body.add(tip);
+        var tip = R.toonMesh(new THREE.SphereGeometry(0.12, 8, 6), BRASS, 0); tip.position.set(0, 1.58, 0); spire.add(tip);
         face(body, 0.8, Y + 1.25, 0.95);
         feet(body, 0.42, 0.7);
         var rotor = new THREE.Group(); rotor.position.y = Y + 0.9; grp.add(rotor);
@@ -281,7 +285,7 @@
       case 'gale': {
         roundShaft(body, 0.58, 0.92, 2.25, Y, 0xece4d2, 'stone');
         var cap = m(new THREE.SphereGeometry(0.66, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), col, 1.06, 'shingle', 5, 1);
-        cap.position.y = Y + 2.22; cap.scale.y = 0.9; body.add(cap);
+        cap.position.y = Y + 2.22; cap.scale.y = 0.9; body.add(cap); P.top = cap;
         face(body, 0.8, Y + 1.15, 0.95);
         feet(body, 0.44, 0.74);
         var hubG = m(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 8), WOOD_D, 1.1); hubG.rotation.z = Math.PI / 2; hubG.position.set(0.72, Y + 2.05, 0); body.add(hubG);
@@ -348,7 +352,7 @@
         var bell = new THREE.Group(); bell.position.y = Y + 2.9; body.add(bell);
         var cup = m(new THREE.CylinderGeometry(0.16, 0.36, 0.5, 12, 1, true), BRASS, 1.1); cup.position.y = -0.3; bell.add(cup);
         var crown = m(new THREE.SphereGeometry(0.16, 10, 6), BRASS, 1.1); crown.position.y = -0.05; bell.add(crown);
-        var clapper = R.toonMesh(new THREE.SphereGeometry(0.08, 6, 6), IRON, 0); clapper.position.y = -0.55; bell.add(clapper);
+        var clapper = R.toonMesh(new THREE.SphereGeometry(0.08, 6, 6), IRON, 0); clapper.position.y = -0.55; bell.add(clapper); P.clapper = clapper;
         var pennant = R.toonMesh(new THREE.BoxGeometry(0.04, 0.7, 0.45), accent, 1.15); pennant.position.set(0.58, Y + 1.55, 0); body.add(pennant);
         face(body, 0.56, Y + 1.0, 0.95);
         feet(body, 0.4, 0.68);
@@ -379,58 +383,137 @@
     return grp;
   }
 
+  // ---- animation: springs give ease in/out, anticipation, squash and stretch,
+  // follow-through and overlap. See src/anim.js.
+  var A = KD.Anim || (typeof require === 'function' ? require('./anim.js') : null);
+  function wrapAngle(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+  function sp(u, key, x) { var b = u.sp || (u.sp = {}); return b[key] || (b[key] = A.spring(x || 0)); }
+
   function animate(obj, t, frame, R) {
     var u = obj.userData, P = u && u.parts;
     if (!P) return;
-    if (P.turret && t.aim !== undefined && t.type !== 'coach') P.turret.rotation.y = -t.aim;
+    var dt = A.frameDt(obj, frame);
     var phase = t.state === 'startup' ? -1 : t.state === 'active' ? 1 : 0;
+    var entered = u.prevPhase !== phase; u.prevPhase = phase;
     var d = t.data || {}, sd = u.seed || 0;
 
-    // alive: breathe, lean into the swing, blink, eyes flare on wind-up
-    if (P.body) {
-      P.body.scale.y = 1 + 0.025 * Math.sin((frame + sd) / 18);
-      var lean = phase === -1 ? 0.09 : phase === 1 ? -0.11 : 0;
-      P.body.rotation.z += (lean - P.body.rotation.z) * 0.35;
-    }
-    var blink = ((frame + sd) % 190) < 6;
-    for (var i = 0; i < u.eyes.length; i++) {
-      var e = u.eyes[i];
-      e.scale.y = blink ? 0.12 : phase === -1 ? 1.35 : 1;
-      e.scale.z = phase === -1 ? 1.25 : 1;
+    // turret turns toward the target with a quick ease and a small overshoot
+    if (P.turret && t.aim !== undefined && t.type !== 'coach') {
+      var ys = sp(u, 'yaw', -t.aim);
+      ys.x = -t.aim - wrapAngle(-t.aim - ys.x); // keep the spring on the short way round
+      P.turret.rotation.y = A.step(ys, -t.aim, dt, 0.2, 0.62);
     }
 
+    // body: anticipation (lean back + squash) on wind-up, stretch + lunge on the hit,
+    // then springs carry it past rest and settle (follow-through)
+    var lean = sp(u, 'lean'), sq = sp(u, 'sq');
+    if (entered && phase === 1) { A.kick(lean, -0.06); A.kick(sq, 0.07); }
+    var leanT = phase === -1 ? 0.13 : phase === 1 ? -0.15 : 0;
+    var sqT = phase === -1 ? -0.13 : phase === 1 ? 0.09 : 0.022 * Math.sin((frame + sd) / 22);
+    A.step(lean, leanT, dt, phase === -1 ? 0.09 : 0.24, phase === -1 ? 0.55 : 0.32);
+    A.step(sq, sqT, dt, phase === -1 ? 0.1 : 0.28, phase === -1 ? 0.55 : 0.3);
+    if (P.body) { P.body.rotation.z = lean.x; A.squash(P.body, sq.x); }
+
+    // overlap: the roof / cap lags the body's lean and squash, then swings through
+    if (P.top) {
+      var tl = sp(u, 'topLag');
+      A.step(tl, lean.x, dt, 0.07, 0.13);
+      P.top.rotation.z = (tl.x - lean.x) * 1.3;
+      var ts = sp(u, 'topSq'); A.step(ts, sq.x, dt, 0.12, 0.18);
+      P.top.position.x = (tl.x - lean.x) * -0.5;
+      P.top.scale.y = 1 + (ts.x - sq.x) * 1.5;
+    }
+    // feet plant: they press flat on wind-up and pop on the hit
+    if (P.feet) P.feet.forEach(function (f, k) { f.scale.y = 1 - sq.x * 1.2; f.scale.x = 1 + Math.abs(sq.x) * 0.4; void k; });
+
+    // eyes: eased blink, flare when winding up
+    var blink = ((frame + sd) % 200) < 5;
+    var eo = sp(u, 'eye', 1);
+    A.step(eo, blink ? 0.08 : phase === -1 ? 1.4 : 1, dt, 0.5, 0.8);
+    for (var i = 0; i < u.eyes.length; i++) { u.eyes[i].scale.y = Math.max(0.05, eo.x); u.eyes[i].scale.z = phase === -1 ? 1.25 : 1; }
+
     switch (t.type) {
-      case 'jabber':
-        P.fists.forEach(function (f, k) { f.position.x = 0.9 + (phase === 1 ? ((frame + k * 3) % 6 < 3 ? 0.95 : 0.2) : phase === -1 ? -0.2 : 0.05 * Math.sin((frame + k * 20) / 14)); });
-        if (P.flag) P.flag.rotation.y = 0.25 * Math.sin(frame / 9);
-        break;
-      case 'slugger':
-        P.pivot.rotation.y = phase === -1 ? 1.25 : phase === 1 ? -0.55 : 0.2;
-        P.pivot.rotation.z = phase === -1 ? 0.35 : 0;
-        break;
-      case 'spinner':
-        P.rotor.rotation.y += phase === 1 ? 0.6 : phase === -1 ? 0.15 : 0.03;
-        P.rotor.position.y = 1.23 + (phase === 1 ? 0.1 * Math.sin(frame / 2) : 0);
-        break;
-      case 'spiker':
-        P.spike.position.y = phase === 1 ? 1.05 : phase === -1 ? 2.05 : 1.85;
-        break;
-      case 'grabber': {
-        var reach = phase === 1 ? 1.0 : 0;
-        P.armG.position.x = 1.2 + reach * 0.5;
-        P.claws.forEach(function (c, k) { c.position.x = 2.0 + reach; c.position.z = (k ? 1 : -1) * (phase === -1 ? 0.45 : 0.18); });
+      case 'jabber': {
+        P.fists.forEach(function (f, k) {
+          var s = sp(u, 'fist' + k, 0.9);
+          var tgt = phase === 1 ? ((frame + k * 3) % 8 < 4 ? 1.9 : 1.05) : phase === -1 ? 0.62 : 0.9 + 0.04 * Math.sin((frame + k * 20) / 16);
+          A.step(s, tgt, dt, 0.5, 0.75);
+          f.position.x = s.x;
+          // stretch along the punch while moving fast, squash on contact
+          var str = Math.max(-0.25, Math.min(0.35, Math.abs(s.v) * 0.9 - (Math.abs(s.v) < 0.02 && phase === 1 ? 0.12 : 0)));
+          f.scale.set(1 + str, 1 / Math.sqrt(1 + str), 1 / Math.sqrt(1 + str));
+        });
+        if (P.flag) {
+          var fl = sp(u, 'flag'); A.step(fl, P.turret.rotation.y, dt, 0.05, 0.12);
+          P.flag.rotation.y = (fl.x - P.turret.rotation.y) * 0.8 + 0.18 * Math.sin(frame / 9);
+        }
         break;
       }
-      case 'zapper':
-        P.orb.scale.setScalar(1 + 0.15 * Math.sin(frame / 6) + (phase === 1 ? 0.5 : phase === -1 ? 0.25 : 0));
-        P.orb.rotation.y = frame / 20;
-        P.orb.position.y = 4.28 + 0.12 * Math.sin(frame / 15);
-        P.barrel.position.x = phase === 1 ? 0.72 : 0.9;
+      case 'slugger': {
+        var ry = sp(u, 'swing', 0.2), rz = sp(u, 'tilt');
+        // slow eased wind-up, fast swing that overshoots past the target, eased return
+        if (phase === -1) A.step(ry, 1.35, dt, 0.06, 0.38);
+        else if (phase === 1) A.step(ry, -0.6, dt, 0.42, 0.32);
+        else A.step(ry, 0.2, dt, 0.05, 0.3);
+        A.step(rz, phase === -1 ? 0.4 : 0, dt, 0.08, 0.3);
+        P.pivot.rotation.y = ry.x; P.pivot.rotation.z = rz.x;
+        if (P.head) { var hs = Math.min(0.45, Math.abs(ry.v) * 1.2); P.head.scale.set(1 - hs * 0.3, 1 - hs * 0.3, 1 + hs); }
         break;
-      case 'gale':
-        P.blades.rotation.x += 0.3;
+      }
+      case 'spinner': {
+        var spd = sp(u, 'spd', 0.03);
+        A.step(spd, phase === 1 ? 0.62 : phase === -1 ? -0.06 : 0.03, dt, 0.05, 0.38); // eases up to speed, winds back first
+        P.rotor.rotation.y += spd.x * dt;
+        var lift = sp(u, 'lift'); A.step(lift, Math.abs(spd.x) * 0.45, dt, 0.06, 0.22); // maces swing out and up, lagging speed
+        P.rotor.position.y = 1.23 + lift.x * 0.5;
+        P.rotor.scale.set(1 + lift.x * 0.35, 1, 1 + lift.x * 0.35);
+        P.rotor.rotation.z = lift.x * 0.12 * Math.sin(frame / 7);
+        break;
+      }
+      case 'spiker': {
+        var gy = sp(u, 'grate', 1.85);
+        if (phase === -1) A.step(gy, 2.25, dt, 0.07, 0.45);       // slow lift (anticipation)
+        else if (phase === 1) A.step(gy, 1.02, dt, 0.7, 0.75);    // slam
+        else A.step(gy, 1.85, dt, 0.04, 0.35);                    // eased rise
+        P.spike.position.y = gy.x;
+        var fall = Math.min(0.35, Math.abs(gy.v) * 0.45);
+        var imp = sp(u, 'imp'); if (entered && phase === 1) imp.x = 0;
+        A.step(imp, phase === 1 && gy.x < 1.12 ? -0.25 : 0, dt, 0.3, 0.35);
+        P.spike.scale.set(1 + (-imp.x) * 0.4, 1 + fall + imp.x, 1);
+        break;
+      }
+      case 'grabber': {
+        var reach = sp(u, 'reach'), pinch = sp(u, 'pinch', 0.18);
+        A.step(reach, phase === 1 ? 1.0 : phase === -1 ? -0.25 : 0, dt, phase === 1 ? 0.3 : 0.08, phase === 1 ? 0.4 : 0.45);
+        A.step(pinch, phase === -1 ? 0.48 : phase === 1 ? 0.12 : 0.2, dt, 0.35, 0.5);
+        P.armG.position.x = 1.2 + reach.x * 0.5;
+        P.armG.scale.x = 1 + Math.max(0, reach.x) * 0.25;
+        P.claws.forEach(function (c, k) {
+          var cl = sp(u, 'claw' + k); A.step(cl, reach.x, dt, 0.18, 0.3); // claws trail the arm
+          c.position.x = 2.0 + cl.x; c.position.z = (k ? 1 : -1) * pinch.x;
+        });
+        break;
+      }
+      case 'zapper': {
+        var orb = sp(u, 'orb', 1), rec = sp(u, 'recoil', 0.9);
+        if (entered && phase === 1) { A.kick(orb, 0.35); A.kick(rec, -0.3); }
+        A.step(orb, phase === -1 ? 1.45 : 1 + 0.12 * Math.sin(frame / 8), dt, phase === -1 ? 0.06 : 0.2, 0.3);
+        A.step(rec, 0.9, dt, 0.18, 0.3);
+        P.orb.scale.set(orb.x, orb.x * (1 + orb.v * 2), orb.x);
+        P.orb.rotation.y += (0.05 + Math.abs(orb.v)) * dt;
+        var ob = sp(u, 'orbY', 4.28); A.step(ob, 4.28 + 0.14 * Math.sin(frame / 18) + (phase === -1 ? 0.25 : 0), dt, 0.08, 0.3);
+        P.orb.position.y = ob.x;
+        P.barrel.position.x = rec.x;
+        P.barrel.scale.y = 1 + (0.9 - rec.x) * -0.6;
+        break;
+      }
+      case 'gale': {
+        var bs = sp(u, 'blade', 0.3);
+        A.step(bs, phase === 1 ? 0.42 : 0.28, dt, 0.03, 0.3);
+        P.blades.rotation.x += bs.x * dt;
         P.cone.material.opacity = 0.1 + 0.05 * Math.sin(frame / 8);
         break;
+      }
       case 'trapper': {
         var traps = d.traps || [];
         while (P.traps.length < traps.length) {
@@ -441,37 +524,52 @@
             var a = k / 8 * Math.PI * 2, tooth = R.toonMesh(new THREE.ConeGeometry(0.06, 0.2, 4), 0xeceff1, 0);
             tooth.position.set(Math.cos(a) * 0.42, 0.2, Math.sin(a) * 0.42); tg.add(tooth);
           }
-          tg.userData.pad = pad;
+          tg.userData.pad = pad; tg.userData.pop = A.spring(0); tg.userData.snap = A.spring(1);
           P.trapGroup.add(tg); P.traps.push(tg);
         }
         P.traps.forEach(function (m, k) {
           var tr = traps[k];
           m.visible = !!tr;
-          if (!tr) return;
+          if (!tr) { m.userData.pop.x = 0; m.userData.pop.v = 0; return; }
           m.position.set((tr.x - t.x) * WS, 0.1, (tr.y - t.y) * WS);
           var snare = d.stats && d.stats.trapType === 'snare';
           if (m.userData.pad.material && m.userData.pad.material.color) m.userData.pad.material.color.set(snare ? 0x3e6b3a : 0xffab40);
-          m.scale.y = tr.cool > 0 ? 0.4 : 1;
+          var pop = A.step(m.userData.pop, 1, dt, 0.25, 0.32); // lands with a bounce
+          var snp = A.step(m.userData.snap, tr.cool > 0 ? 0.4 : 1, dt, tr.cool > 0 ? 0.6 : 0.08, 0.5);
+          m.scale.set(pop * (1 + (1 - snp) * 0.3), pop * snp, pop * (1 + (1 - snp) * 0.3));
         });
-        P.lid.position.y = 1.38 + (phase !== 0 ? 0.4 : 0);
-        P.lid.rotation.z = phase !== 0 ? 0.3 : 0;
+        var ly = sp(u, 'lid'); if (entered && phase === 1) A.kick(ly, 0.12);
+        A.step(ly, phase === -1 ? -0.05 : phase === 1 ? 0.42 : 0, dt, 0.2, 0.28);
+        P.lid.position.y = 1.38 + ly.x;
+        var lr = sp(u, 'lidR'); A.step(lr, ly.x * 0.6, dt, 0.08, 0.15);
+        P.lid.rotation.z = lr.x;
         break;
       }
       case 'tether': {
-        var ext = 0;
-        if (phase === 1 && t.target) ext = Math.min(15, Math.sqrt((t.target.x - t.x) * (t.target.x - t.x) + (t.target.y - t.y) * (t.target.y - t.y)) * WS);
-        P.hook.position.x = 1.0 + ext;
-        P.chain.visible = ext > 0;
-        P.chain.scale.y = Math.max(0.01, ext);
-        P.chain.position.set(1.0 + ext / 2, P.hookY, 0);
-        P.reel.rotation.z += phase === 1 ? 0.4 : 0;
+        var want = 0;
+        if (phase === 1 && t.target) want = Math.min(15, Math.sqrt((t.target.x - t.x) * (t.target.x - t.x) + (t.target.y - t.y) * (t.target.y - t.y)) * WS);
+        var ex = sp(u, 'ext');
+        A.step(ex, phase === -1 ? -0.3 : want, dt, phase === 1 ? 0.35 : 0.12, phase === 1 ? 0.55 : 0.45);
+        var e = Math.max(0, ex.x);
+        P.hook.position.x = 1.0 + ex.x;
+        var hk = sp(u, 'hookR'); A.step(hk, -ex.v * 1.5, dt, 0.1, 0.2); // hook swings behind the throw
+        P.hook.rotation.z = hk.x;
+        P.chain.visible = e > 0.05;
+        P.chain.scale.y = Math.max(0.01, e);
+        P.chain.position.set(1.0 + e / 2, P.hookY, 0);
+        P.reel.rotation.z += ex.v * 1.6 * dt; // reel turns with the chain
         break;
       }
       case 'coach': {
         var roar = d.roar && d.roar.frames > 0 ? d.roar.stacks : 0;
         P.aura.material.opacity = 0.18 + 0.08 * Math.sin(frame / 12) + roar * 0.08;
-        P.turret.rotation.y = 0.7 * Math.sin(frame / 90); // looks around
-        P.bell.rotation.x = (0.15 + roar * 0.25) * Math.sin(frame / (roar ? 4 : 14));
+        P.turret.rotation.y = 0.7 * Math.sin(frame / 90); // looks around (sine = ease in/out)
+        var bl = sp(u, 'bell');
+        if ((u.lastRoar || 0) < roar || (frame + sd) % 240 === 0) A.kick(bl, 0.14 + roar * 0.06);
+        u.lastRoar = roar;
+        A.step(bl, 0, dt, 0.05, 0.03); // pendulum with long follow-through
+        P.bell.rotation.x = bl.x;
+        if (P.clapper) { var cp = sp(u, 'clap'); A.step(cp, bl.x, dt, 0.09, 0.1); var dd = cp.x - bl.x; P.clapper.position.set(0, -0.55 * Math.cos(dd), -0.55 * Math.sin(dd)); }
         break;
       }
     }
