@@ -48,6 +48,23 @@
       milestone: { text: 'or win a run on Quarry Gaps', test: function (s) { return hasWin(s, 'pits'); } } }
   ];
 
+  // Story worlds (stage elements live in src/stages.js). Each opens for free
+  // play once you beat that world's boss stage in the campaign, or at a Rank.
+  [
+    ['plaza',      1, 'Breakwater Plaza',   '#feca57', 'Seaside plaza with boost buoys and a sweeping tide.'],
+    ['sieve',      2, 'The Sieve',          '#a29bfe', 'Holes, grates and trapdoors everywhere.'],
+    ['tidewheel',  3, 'Tidewheel',          '#48dbfb', 'A turning clock arena. Your towers ride the wheel.'],
+    ['glasshouse', 4, 'Glasshouse Gardens', '#7bed9f', 'Bounce bulbs and floaty spores.'],
+    ['stormspire', 5, 'Stormspire',         '#f9f871', 'Storm islands, lightning rods and wind lanes.'],
+    ['frostline',  6, 'Frostline Docks',    '#e0f7ff', 'Everything slides. Thin ice and a swinging crane.'],
+    ['underdraft', 7, 'The Underdraft',     '#9b59b6', 'Low gravity over the endless fall.'],
+    ['anchor',     8, 'The Anchor',         '#d4a373', 'A swaying deck with moving blast lines.']
+  ].forEach(function (w) {
+    var id = w[0], n = w[1];
+    ARENAS.push({ id: id, name: w[2], waves: 20, rank: 4 + 2 * n, color: w[3], blurb: w[4], world: n,
+      milestone: { text: 'or beat World ' + n + ' in the story', test: function (s) { return storyWorldCleared(n) || hasWin(s, id); } } });
+  });
+
   var DIFFICULTIES = [
     { id: 'chill', name: 'Chill', blurb: '6 stocks, lighter and slower enemies.',
       stocks: 6, weightMult: 0.85, speedMult: 0.85, startPercent: 0, gearMult: 0.6, xpMult: 0.75 },
@@ -153,10 +170,14 @@
       test: function (s) { return anyWin(s, ['brutal', 'knockout']); } },
     { id: 'koWin',     name: 'One and Done',   gears: 500, desc: 'Win a run on Knockout.',
       test: function (s) { return anyWin(s, ['knockout']); } },
-    { id: 'allArenas', name: 'World Tour',     gears: 250, desc: 'Win on all three arenas.',
+    { id: 'allArenas', name: 'World Tour',     gears: 800, desc: 'Win a run on every arena.',
       test: function (s) { return ARENAS.every(function (a) { return hasWin(s, a.id); }); } },
     { id: 'stars27',   name: 'Star Collector', gears: 400, desc: 'Earn 27 stars.',
       test: function (s) { return totalStars(s) >= 27; } },
+    { id: 'stars75',   name: 'Constellation',  gears: 900, desc: 'Earn 75 stars.',
+      test: function (s) { return totalStars(s) >= 75; } },
+    { id: 'classics',  name: 'Old School',     gears: 250, desc: 'Win on Rooftop Ring, Quarry Gaps and Cargo Lift.',
+      test: function (s) { return ['flat', 'pits', 'moving'].every(function (a) { return hasWin(s, a); }); } },
     { id: 'perkMax',   name: 'Fully Built',    gears: 0,   desc: 'Max out every perk in one branch.',
       test: function (s) { return BRANCHES.some(function (b) {
         return PERKS.filter(function (p) { return p.branch === b.id; })
@@ -272,6 +293,15 @@
   function rank() { return rankInfo(get().xp).rank; }
 
   // ----------------------------------------------------------------- unlocks
+
+  // A story world counts as beaten once its boss stage (N-3) has a star.
+  function storyWorldCleared(n) {
+    try {
+      var st = global.KD && global.KD.Story;
+      var stars = st && typeof st.stars === 'function' ? st.stars() : null;
+      return !!stars && (stars[n + '-3'] || 0) > 0;
+    } catch (e) { return false; }
+  }
 
   // The story campaign (src/story.js) also unlocks towers by chapter.
   // A tower is open if either your Rank or the campaign unlocked it.
@@ -449,7 +479,7 @@
 
   /*
    * result: { arenaId, difficultyId, mutatorIds, wavesCleared, totalWaves,
-   *           stocksLost, kos, bossKOs, won, timeMs }
+   *           stocksLost, kos, bossKOs, won, timeMs, story }
    * Returns a rewards object for showRunSummary.
    */
   function recordRun(result) {
@@ -464,18 +494,21 @@
       kos: result.kos | 0,
       bossKOs: result.bossKOs | 0,
       won: !!result.won,
-      timeMs: result.timeMs | 0
+      timeMs: result.timeMs | 0,
+      // Story stages keep their own stars, so they pay XP and gears here but
+      // don't touch free-play records or stars.
+      story: !!(result.story || result.stageId)
     };
     var diff = byId(DIFFICULTIES, r.difficultyId) || DIFFICULTIES[1];
     var cfg = getRunConfig(r.arenaId, r.difficultyId, r.mutatorIds);
     var before = unlockedKeys();
     var rankBefore = rankInfo(s.xp);
 
-    // Records and stars
-    var record = rec(s, r.arenaId, r.difficultyId);
+    // Records and stars (free play only)
+    var record = r.story ? { stars: 0, bestWave: 0, wins: 0 } : rec(s, r.arenaId, r.difficultyId);
     var newBestWave = r.wavesCleared > record.bestWave;
     record.bestWave = Math.max(record.bestWave, r.wavesCleared);
-    var stars = starsFor(r, cfg.stocks);
+    var stars = r.story ? 0 : starsFor(r, cfg.stocks);
     var newStars = Math.max(0, stars - record.stars);
     record.stars = Math.max(record.stars, stars);
     if (r.won) {
@@ -484,14 +517,16 @@
     }
 
     // Rewards
-    var gearsBase = 5 + r.wavesCleared * 4 + r.kos * 0.4 + r.bossKOs * 25 + (r.won ? 120 : 0);
+    // Short runs (story stages are 4 to 10 waves) get a smaller win bonus.
+    var winBonus = r.won ? Math.min(1, r.totalWaves / 20) : 0;
+    var gearsBase = 5 + r.wavesCleared * 4 + r.kos * 0.4 + r.bossKOs * 25 + 120 * winBonus;
     var gears = Math.round(gearsBase * cfg.rewardMult) + newStars * 40;
-    var xp = Math.round((15 + r.wavesCleared * 12 + r.kos * 0.8 + r.bossKOs * 30 + (r.won ? 200 : 0)) * diff.xpMult) + newStars * 60;
+    var xp = Math.round((15 + r.wavesCleared * 12 + r.kos * 0.8 + r.bossKOs * 30 + 200 * winBonus) * diff.xpMult) + newStars * 60;
 
     s.gears += gears;
     s.xp += xp;
     s.stats.runs++;
-    if (r.won) s.stats.wins++;
+    if (r.won && !r.story) s.stats.wins++;
     s.stats.kos += r.kos;
     s.stats.bossKOs += r.bossKOs;
     s.stats.wavesCleared += r.wavesCleared;
@@ -499,7 +534,7 @@
     s.stats.gearsEarned += gears;
     s.stats.playMs += r.timeMs;
 
-    s.history.unshift({ at: Date.now(), arenaId: r.arenaId, difficultyId: r.difficultyId, mutatorIds: r.mutatorIds,
+    s.history.unshift({ at: Date.now(), story: r.story, arenaId: r.arenaId, difficultyId: r.difficultyId, mutatorIds: r.mutatorIds,
       wavesCleared: r.wavesCleared, won: r.won, stars: stars, kos: r.kos, gears: gears });
     s.history.length = Math.min(s.history.length, 20);
 

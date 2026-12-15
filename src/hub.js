@@ -217,29 +217,40 @@
       t.render(body);
     }
 
+    function arenaCard(a) {
+      var open = P.isUnlocked('arena', a.id);
+      var stars = h('div', { class: 'kdh-stars' });
+      P.DIFFICULTIES.forEach(function (d) {
+        var r = P.record(a.id, d.id);
+        stars.appendChild(h('div', {}, [h('span', { class: 'd', text: d.name }), starStr(r.stars),
+          r.bestWave && !r.wins ? h('span', { style: 'color:#9aa3b8;margin-left:6px', text: 'wave ' + r.bestWave }) : null]));
+      });
+      return h('div', {
+        class: 'kdh-card' + (sel.arena === a.id ? ' sel' : '') + (open ? '' : ' lock'),
+        onclick: function () { if (open) { sel.arena = a.id; render(); } }
+      }, [
+        h('div', { class: 'kdh-swatch', style: 'background:linear-gradient(160deg,' + a.color + '55,#0c0f1a)' }, [arenaArt(a.id, a.color)]),
+        h('div', { class: 'nm', text: (open ? '' : '\uD83D\uDD12 ') + (a.world ? a.world + '. ' : '') + a.name }),
+        h('div', { class: 'sm', text: open ? a.blurb : P.unlockText('arena', a.id) }),
+        open ? stars : null
+      ]);
+    }
+
     // ---- Play tab
     function renderPlay(el) {
-      el.appendChild(h('h3', { text: 'Arena' }));
-      var grid = h('div', { class: 'kdh-grid' });
-      P.ARENAS.forEach(function (a) {
-        var open = P.isUnlocked('arena', a.id);
-        var stars = h('div', { class: 'kdh-stars' });
-        P.DIFFICULTIES.forEach(function (d) {
-          var r = P.record(a.id, d.id);
-          stars.appendChild(h('div', {}, [h('span', { class: 'd', text: d.name }), starStr(r.stars),
-            r.bestWave && !r.wins ? h('span', { style: 'color:#9aa3b8;margin-left:6px', text: 'wave ' + r.bestWave }) : null]));
-        });
-        grid.appendChild(h('div', {
-          class: 'kdh-card' + (sel.arena === a.id ? ' sel' : '') + (open ? '' : ' lock'),
-          onclick: function () { if (open) { sel.arena = a.id; render(); } }
-        }, [
-          h('div', { class: 'kdh-swatch', style: 'background:linear-gradient(160deg,' + a.color + '55,#0c0f1a)' }, [arenaArt(a.id, a.color)]),
-          h('div', { class: 'nm', text: (open ? '' : '🔒 ') + a.name }),
-          h('div', { class: 'sm', text: open ? a.blurb : P.unlockText('arena', a.id) }),
-          open ? stars : null
-        ]));
+      // World arenas need src/stages.js; hide them if the engine doesn't know them.
+      var known = global.KD && global.KD.ARENAS;
+      var groups = [
+        { title: 'Arena', list: P.ARENAS.filter(function (a) { return !a.world; }) },
+        { title: 'Story worlds', list: P.ARENAS.filter(function (a) { return a.world && (!known || known[a.id]); }) }
+      ];
+      groups.forEach(function (g) {
+        if (!g.list.length) return;
+        el.appendChild(h('h3', { text: g.title }));
+        var grid = h('div', { class: 'kdh-grid' });
+        g.list.forEach(function (a) { grid.appendChild(arenaCard(a)); });
+        el.appendChild(grid);
       });
-      el.appendChild(grid);
 
       el.appendChild(h('h3', { text: 'Difficulty' }));
       var pills = h('div', { class: 'kdh-pills' });
@@ -458,7 +469,19 @@
     x.fillStyle = color;
     if (id === 'flat') x.fillRect(20, 30, 160, 6);
     else if (id === 'pits') { x.fillRect(15, 30, 50, 6); x.fillRect(80, 30, 40, 6); x.fillRect(135, 30, 50, 6); }
-    else { x.fillRect(15, 30, 55, 6); x.fillRect(130, 30, 55, 6); x.globalAlpha = 0.7; x.fillRect(80, 18, 40, 5); }
+    else if (id === 'moving') { x.fillRect(15, 30, 55, 6); x.fillRect(130, 30, 55, 6); x.globalAlpha = 0.7; x.fillRect(80, 18, 40, 5); }
+    else {
+      // story worlds: a few islands whose layout is seeded by the id
+      var seed = 0;
+      for (var i = 0; i < id.length; i++) seed = (seed * 31 + id.charCodeAt(i)) >>> 0;
+      var px = 12;
+      while (px < 185) {
+        seed = (seed * 1103515245 + 12345) >>> 0;
+        var w = 25 + (seed % 45), y = 24 + ((seed >> 8) % 12);
+        x.fillRect(px, y, Math.min(w, 188 - px), 6);
+        px += w + 8 + ((seed >> 4) % 14);
+      }
+    }
     x.globalAlpha = 0.9;
     x.fillStyle = '#fff';
     x.beginPath(); x.arc(40, 25, 4, 0, 7); x.fill();
@@ -485,10 +508,10 @@
     box.appendChild(h('div', { class: 'kds-sub', text: (arena ? arena.name : '') + ' · ' + (diff ? diff.name : '') +
       (r.won ? '' : ' · fell on wave ' + Math.min(r.wavesCleared + 1, r.totalWaves)) }));
 
-    var stars = h('div', { class: 'kds-stars' });
+    var stars = h('div', { class: 'kds-stars', style: r.story ? 'display:none' : '' });
     for (var i = 0; i < 3; i++) stars.appendChild(h('i', { class: i < res.stars ? 'on' : '', style: 'animation-delay:' + (0.3 + i * 0.25) + 's', text: '★' }));
     box.appendChild(stars);
-    if (r.won) box.appendChild(h('div', { class: 'kds-sub', style: 'font-size:12px',
+    if (r.won && !r.story) box.appendChild(h('div', { class: 'kds-sub', style: 'font-size:12px',
       text: res.stars === 3 ? 'Flawless: no stocks lost' : res.stars === 2 ? 'Lose fewer stocks for 3 stars' : 'Lose fewer stocks for more stars' }));
 
     function row(k, v) { box.appendChild(h('div', { class: 'kds-row' }, [h('span', { text: k }), h('b', { text: v })])); }

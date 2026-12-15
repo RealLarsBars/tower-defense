@@ -15,7 +15,7 @@ opening `dev/progress-demo.html`.
   **Grit** (range, slower enemies, shield damage, extra stocks, second wind,
   last stand). 18 perks, about 6,400 gears to max. Respec is free.
 - **Stars.** Per arena and difficulty: 1 star for a win, 2 for losing few
-  stocks, 3 for a flawless win. 36 stars total, and first-time stars pay bonus
+  stocks, 3 for a flawless win. 132 stars total (11 arenas), and first-time stars pay bonus
   gears and XP.
 - **Difficulties.** Chill (6 stocks), Standard (4), Brutal (3, unlocks after a
   Standard win) and Knockout (1 stock, unlocks after a Brutal win). Harder
@@ -23,9 +23,16 @@ opening `dev/progress-demo.html`.
 - **Mutators.** Six optional toggles (heavier enemies, faster enemies, 30% more
   enemies, pricier towers, one fewer stock, hitstun armor). Each adds a reward
   bonus and they stack.
-- **Challenges.** 14 one-time goals that pay gears.
+- **Challenges.** 16 one-time goals that pay gears.
 - **Arena unlocks.** Quarry Gaps opens at Rank 4 or by reaching wave 10 on
   Rooftop Ring. Cargo Lift opens at Rank 8 or by winning on Quarry Gaps.
+- **Story worlds in free play.** The 8 campaign worlds (Breakwater Plaza to The
+  Anchor) show up as free-play arenas once you beat that world's boss stage in
+  the story, or at Rank 6, 8, ... 20. They're hidden if the engine doesn't have
+  them (`KD.ARENAS`).
+- **Story runs** (`recordRun({..., story: true})`) pay XP and gears, with the win
+  bonus scaled to the stage's wave count, but don't touch free-play stars or
+  records.
 - **Towers.** Jabber and Slugger from the start; the other eight open by Rank (2 to 16) or by
   story chapter (`KD.Story.unlockedTowers()`), whichever comes first.
 
