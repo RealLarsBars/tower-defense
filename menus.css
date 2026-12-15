@@ -1,0 +1,140 @@
+/* Knockout Defense: comic skin for every menu (hub tabs, run summary, pause,
+   story dialogue). Loaded after style.css; `body` in front of each selector
+   beats the hub's injected styles. Look: thick ink outlines, hard offset
+   shadows, loud gradients, bold italic type. */
+
+body .kdh { background: #0b0b14; font-family: "Trebuchet MS", system-ui, sans-serif; }
+
+/* ---------- top bar and tabs ---------- */
+body .kdh-top { background: linear-gradient(90deg, #ef476f, #7c4dff 55%, #00b4d8); border-bottom: 4px solid #0b0b14; padding: 10px 20px; box-shadow: 0 4px 0 #0b0b14; position: relative; z-index: 2; }
+body .kdh-title { font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: 1px; color: #ffd60a; text-shadow: 3px 3px 0 #0b0b14; transform: skew(-6deg); }
+body .kdh-title span { color: #fff; }
+body .kdh-chip { background: #1b1b2e; border: 3px solid #0b0b14; box-shadow: 3px 3px 0 #0b0b14; font-weight: 900; padding: 5px 14px; }
+body .kdh-xp { border: 2px solid #0b0b14; height: 12px; background: #0b0b14; }
+body .kdh-xp i { background: linear-gradient(90deg, #00e5ff, #7c4dff); }
+body .kdh-top .kdh-btn.alt.sm { background: #ffd60a; color: #0b0b14; }
+body .kdh-tabs { padding: 14px 20px 0; gap: 8px; background: #12121f; border-bottom: 4px solid #0b0b14; }
+body .kdh-tab { font-size: 16px; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: 1px; color: #9aa3b8; background: #1b1b2e; border: 3px solid #0b0b14; border-bottom: 0; border-radius: 12px 12px 0 0; padding: 9px 20px; transform: skew(-8deg); transition: transform .12s, background .12s; }
+body .kdh-tab:hover { color: #fff; transform: skew(-8deg) translateY(-3px); }
+body .kdh-tab.on { color: #0b0b14; background: linear-gradient(180deg, #ffd60a, #ff9f1c); }
+body .kdh-tab b { width: 12px; height: 12px; top: -4px; right: -4px; border: 2px solid #0b0b14; background: #ff3d6e; animation: kdmPing 1s ease-in-out infinite; }
+@keyframes kdmPing { 50% { transform: scale(1.35); } }
+
+/* ---------- section headers ---------- */
+body .kdh h3 { font-size: 22px; font-weight: 900; font-style: italic; color: #fff; letter-spacing: 1px; text-shadow: 3px 3px 0 #0b0b14; margin: 26px 0 12px; display: flex; align-items: center; gap: 10px; }
+body .kdh h3::before { content: ""; width: 22px; height: 22px; flex: none; background: linear-gradient(135deg, #ff3d6e, #ffd60a); border: 3px solid #0b0b14; transform: rotate(45deg); box-shadow: 2px 2px 0 #0b0b14; }
+body .kdh h3:first-child { margin-top: 4px; }
+
+/* ---------- cards (arenas, towers) ---------- */
+body .kdh-grid { gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+body .kdh-card { background: linear-gradient(180deg, #23233d, #15152a); border: 3px solid #0b0b14; border-radius: 16px; box-shadow: 6px 6px 0 #0b0b14; padding: 12px 14px; transition: transform .12s, box-shadow .12s; }
+body .kdh-card:hover { transform: translate(-3px, -3px) rotate(-.6deg); box-shadow: 9px 9px 0 #0b0b14; }
+body .kdh-card.sel { border-color: #0b0b14; background: linear-gradient(180deg, #ff3d6e, #7c2a6a 60%, #2a1a3d); box-shadow: 6px 6px 0 #0b0b14, 0 0 22px #ff3d6e88; }
+body .kdh-card.lock { opacity: .55; filter: grayscale(.85); }
+body .kdh-card .nm { font-size: 18px; font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: 2px 2px 0 #0b0b14; }
+body .kdh-card .sm { color: #d4d8ea; font-size: 12.5px; }
+body .kdh-card.sel .sm { color: #fff; }
+body .kdh-swatch { border: 3px solid #0b0b14; border-radius: 10px; height: 56px; }
+body .kdh-stars { color: #ffd60a; font-size: 13px; font-weight: 800; }
+body .kdh-stars .d { color: #c0c6dc; width: 84px; }
+body .kdh-tcard { text-align: center; }
+body .kdh-ticon { width: 76px; height: 84px; margin: 2px auto 8px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: #0b0b14; position: relative; }
+body .kdh-ticon .kdp-ico { position: absolute; inset: 4px; width: auto; height: auto; padding: 9px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: linear-gradient(150deg, #3a3a5c, #1b1b2e); }
+body .kdh-tcard:hover .kdh-ticon { animation: kdmWiggle .4s; }
+@keyframes kdmWiggle { 30% { transform: rotate(-8deg) scale(1.08); } 70% { transform: rotate(6deg) scale(1.08); } }
+
+/* ---------- difficulty pills and mutator toggles ---------- */
+body .kdh-pills { gap: 12px; }
+body .kdh-pill { background: #1b1b2e; border: 3px solid #0b0b14; border-radius: 14px; box-shadow: 4px 4px 0 #0b0b14; padding: 10px 14px; transform: skew(-6deg); transition: transform .12s; }
+body .kdh-pill > * { transform: skew(6deg); }
+body .kdh-pill:hover { transform: skew(-6deg) translateY(-3px); }
+body .kdh-pill.sel { background: linear-gradient(135deg, #ffd60a, #ff9f1c); color: #0b0b14; border-color: #0b0b14; }
+body .kdh-pill.sel .sm { color: #3a2a00; }
+body .kdh-pill .nm { font-weight: 900; font-style: italic; font-size: 15px; text-transform: uppercase; }
+body .kdh-tog { background: #1b1b2e; border: 3px solid #0b0b14; border-radius: 14px; box-shadow: 4px 4px 0 #0b0b14; padding: 10px 12px; transition: transform .12s; }
+body .kdh-tog:hover { transform: translateY(-2px); }
+body .kdh-tog .bx { width: 24px; height: 24px; border: 3px solid #0b0b14; border-radius: 7px; background: #2a2a44; }
+body .kdh-tog.on { background: linear-gradient(135deg, #ff3d6e, #7c4dff); }
+body .kdh-tog.on .bx { background: #ffd60a; border-color: #0b0b14; box-shadow: inset 0 0 0 3px #ff3d6e; }
+body .kdh-tog .nm { font-weight: 900; font-style: italic; text-transform: uppercase; }
+body .kdh-tog .sm { color: #d4d8ea; }
+body .kdh-tog .bn { color: #0b0b14; background: #ffd60a; border: 2px solid #0b0b14; border-radius: 999px; padding: 1px 8px; font-weight: 900; }
+
+/* ---------- lists (challenges, rank road, recent runs) ---------- */
+body .kdh-list { gap: 10px; }
+body .kdh-li { background: #1b1b2e; border: 3px solid #0b0b14; border-radius: 14px; box-shadow: 4px 4px 0 #0b0b14; padding: 10px 14px; }
+body .kdh-li.done { border-left: 3px solid #0b0b14; background: linear-gradient(90deg, #06d6a055, #1b1b2e 55%); }
+body .kdh-li.todo { border-left: 3px solid #0b0b14; }
+body .kdh-li .nm { font-weight: 900; font-style: italic; text-transform: uppercase; }
+body .kdh-li .sm { color: #c0c6dc; }
+body .kdh-li .rt { background: #0b0b14; border-radius: 999px; padding: 3px 10px; }
+body .kdh-licon { width: 36px; height: 36px; flex: none; --c1: #ff3d6e; filter: drop-shadow(2px 2px 0 #0b0b14); }
+body .kdh-li.todo .kdh-licon { filter: grayscale(1) brightness(.6); }
+body .kdh-li.done .kdh-licon { animation: kdmBob 2s ease-in-out infinite; }
+@keyframes kdmBob { 50% { transform: translateY(-3px) rotate(-6deg); } }
+
+/* ---------- career stats ---------- */
+body .kdh-stat { gap: 14px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+body .kdh-stat div { border: 3px solid #0b0b14; border-radius: 14px; box-shadow: 5px 5px 0 #0b0b14; padding: 12px 14px; background: linear-gradient(150deg, #7c4dff, #23233d 70%); }
+body .kdh-stat div:nth-child(3n+2) { background: linear-gradient(150deg, #ff3d6e, #23233d 70%); }
+body .kdh-stat div:nth-child(3n) { background: linear-gradient(150deg, #00b4d8, #23233d 70%); }
+body .kdh-stat b { font-size: 32px; font-weight: 900; font-style: italic; color: #ffd60a; text-shadow: 3px 3px 0 #0b0b14; }
+body .kdh-stat span { color: #fff; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; font-size: 11px; }
+
+/* ---------- buttons and the bottom bar ---------- */
+body .kdh-btn { background: linear-gradient(180deg, #ffd60a, #ff9f1c); color: #0b0b14; border: 3px solid #0b0b14; border-radius: 14px; box-shadow: 4px 4px 0 #0b0b14; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .5px; transition: transform .1s, box-shadow .1s; }
+body .kdh-btn:hover:not(:disabled) { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #0b0b14; filter: none; }
+body .kdh-btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #0b0b14; }
+body .kdh-btn.alt { background: #3a3a5c; color: #fff; }
+body .kdh-bar { background: linear-gradient(90deg, #12121f, #1b1b2e); border-top: 4px solid #0b0b14; padding: 12px 20px; }
+body .kdh-bar .info { color: #d4d8ea; font-size: 15px; }
+body .kdh-bar .info b { color: #ffd60a; font-style: italic; }
+body .kdh-bar .kdh-btn:not(.alt) { font-size: 20px; padding: 12px 30px; background: linear-gradient(180deg, #ff5c84, #ef476f); color: #fff; text-shadow: 2px 2px 0 #0b0b14; animation: kdmGo 1.6s ease-in-out infinite; }
+@keyframes kdmGo { 50% { box-shadow: 4px 4px 0 #0b0b14, 0 0 18px #ff3d6e; } }
+body .kdh textarea { border: 3px solid #0b0b14 !important; border-radius: 12px !important; background: #0b0b14 !important; color: #9bf6ff !important; }
+body .kdh-toast { background: #ffd60a; border: 3px solid #0b0b14; box-shadow: 4px 4px 0 #0b0b14; font-family: "Trebuchet MS", system-ui, sans-serif; font-style: italic; text-transform: uppercase; }
+
+/* ---------- run summary ---------- */
+body .kds { background: radial-gradient(circle at 50% 40%, #7c4dff55, #06080ff0 65%); font-family: "Trebuchet MS", system-ui, sans-serif; }
+body .kds-box { background: linear-gradient(180deg, #23233d, #15152a); border: 4px solid #0b0b14; border-radius: 22px; box-shadow: 10px 10px 0 #0b0b14; animation: kdmIn .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes kdmIn { from { transform: scale(.6) rotate(-4deg); opacity: 0; } }
+body .kds-h { font-size: 54px; font-style: italic; letter-spacing: 3px; transform: skew(-8deg); line-height: 1; margin: 4px 0 6px; }
+body .kds-h.win { color: #ffd60a; text-shadow: 4px 4px 0 #ff3d6e, 8px 8px 0 #0b0b14; animation: kdmWin 1.4s ease-in-out infinite; }
+body .kds-h.lose { color: #ff3d6e; text-shadow: 4px 4px 0 #0b0b14; }
+@keyframes kdmWin { 50% { transform: skew(-8deg) scale(1.06); } }
+body .kds-sub { color: #d4d8ea; font-weight: 700; }
+body .kds-stars i.on { color: #ffd60a; text-shadow: 3px 3px 0 #0b0b14, 0 0 14px #ffd60a; }
+body .kds-row { border-bottom: 2px dashed #ffffff1a; font-weight: 700; }
+body .kds-row b { color: #ffd60a; font-style: italic; font-size: 16px; }
+body .kds-xp { height: 16px; border: 3px solid #0b0b14; border-radius: 10px; background: #0b0b14; }
+body .kds-xp i { background: linear-gradient(90deg, #00e5ff, #7c4dff); }
+body .kds-new { background: linear-gradient(90deg, #ffd60a33, #1b1b2e); border: 3px solid #0b0b14; border-radius: 12px; box-shadow: 3px 3px 0 #0b0b14; font-weight: 700; }
+body .kds-new b { color: #ffd60a; font-style: italic; }
+
+/* ---------- pause menu and other in-game panels ---------- */
+body #kd-overlay { background: radial-gradient(circle at 50% 45%, #7c4dff44, rgba(5, 5, 12, .82) 70%); }
+body .kd-panel { background: linear-gradient(180deg, #23233d, #15152a); border: 4px solid #0b0b14; border-radius: 20px; box-shadow: 10px 10px 0 #0b0b14; animation: kdmIn .35s cubic-bezier(.3, 1.6, .5, 1); }
+body .kd-panel h2 { font-size: 46px; font-weight: 900; font-style: italic; letter-spacing: 2px; color: #fff; text-shadow: 4px 4px 0 #ef476f, 7px 7px 0 #0b0b14; transform: skew(-8deg); }
+body .kd-btn { border-width: 3px; border-radius: 12px; box-shadow: 3px 3px 0 #0b0b14; font-style: italic; text-transform: uppercase; transition: transform .1s, box-shadow .1s; }
+body .kd-btn:hover:not([disabled]) { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #0b0b14; }
+body .kd-panel .kd-big { background: linear-gradient(180deg, #ff5c84, #ef476f); font-size: 22px; text-shadow: 2px 2px 0 #0b0b14; }
+body .kd-panel .kd-btn.kd-small { background: #2a2a44; text-transform: none; font-style: normal; }
+
+/* ---------- story dialogue ---------- */
+body .kds-overlay .kds-box, body .kds-overlay .kds-box.narr { border: 4px solid #0b0b14; border-radius: 16px; box-shadow: 8px 8px 0 #0b0b14; background: linear-gradient(180deg, #23233d, #15152a); animation: none; }
+body .kds-overlay .kds-box.narr { background: linear-gradient(180deg, #1b1b2e, #0e0e1c); }
+body .kds-overlay .kds-name { font-size: 18px; font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: 2px 2px 0 #0b0b14; }
+body .kds-overlay .kds-port { border: 3px solid #0b0b14; box-shadow: 3px 3px 0 #0b0b14; }
+body .kds-choices button { border: 3px solid #0b0b14 !important; box-shadow: 3px 3px 0 #0b0b14; font-weight: 800; }
+body .kds-choices button.sel, body .kds-choices button:hover { background: linear-gradient(90deg, #ef476f, #7c4dff) !important; }
+body .kds-bark { border: 3px solid #0b0b14; box-shadow: 4px 4px 0 #0b0b14; border-radius: 14px; }
+
+/* ---------- in-game side panel ---------- */
+body #kd-side { background: linear-gradient(180deg, #1b1b2e, #12121f); border-left: 4px solid #0b0b14; }
+body .kd-coins { font-style: italic; text-shadow: 2px 2px 0 #0b0b14; font-size: 26px; }
+body .kd-wave { font-style: italic; text-transform: uppercase; letter-spacing: .5px; }
+body .kd-tower { border: 3px solid #0b0b14; border-radius: 10px; box-shadow: 3px 3px 0 #0b0b14; background: linear-gradient(90deg, #2a2a44, #1f1f36); transition: transform .1s; }
+body .kd-tower:hover { transform: translateX(3px); }
+body .kd-tower b { font-style: italic; text-transform: uppercase; font-size: 12px; }
+body .kd-tower.on { background: linear-gradient(90deg, #ff5c84, #ef476f); }
+body .kd-sel h3 { font-style: italic; text-transform: uppercase; text-shadow: 2px 2px 0 #0b0b14; }
