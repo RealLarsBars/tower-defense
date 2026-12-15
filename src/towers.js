@@ -17,8 +17,8 @@
  *   pull        toward the tower
  *   none        no knockback (damage and status only)
  *
- * Status effects the engine needs to support (see docs/TOWERS.md):
- *   hitstun, frozen, buried, snared, held, slowed, rattled (stacks)
+ * Statuses we track on enemy.kd (see docs/TOWERS.md):
+ *   slow, lighten, vuln, buried, snared, frozen, rattle, bumped, pulled, thrown
  */
 (function (root) {
   'use strict';
@@ -33,7 +33,7 @@
   // Each comparator sorts candidate enemies so the best target comes first.
   // Enemy fields used: progress (0..1 along path), percent, weight,
   // edgeDist (px to nearest blast line), dist (px to this tower), isBoss,
-  // shield (remaining shield, 0 if none).
+  // shield (remaining shield hp, 0 if none).
   var TARGETING = {
     first:    { label: 'First',     desc: 'Furthest along the path',          cmp: function (a, b) { return b.progress - a.progress; } },
     last:     { label: 'Last',      desc: 'Least far along the path',         cmp: function (a, b) { return a.progress - b.progress; } },
@@ -199,7 +199,7 @@
     },
 
     gale: {
-      name: 'Gale', cost: 95, unlock: 3, color: '#90caf9', tags: ['control', 'ranged'],
+      name: 'Gale', cost: 95, unlock: 4, color: '#90caf9', tags: ['control', 'ranged'],
       blurb: 'A fan that blows a cone of wind. Higher % enemies blow farther.',
       stats: { range: 140, coneDeg: 40, startup: 0, active: 1, endlag: 0, hits: 1,
                damage: 0, kbGrowth: 0, baseKb: 0, launch: 'none',
@@ -227,7 +227,7 @@
     },
 
     trapper: {
-      name: 'Trapper', cost: 85, unlock: 3, color: '#8d6e63', tags: ['ground', 'builder'],
+      name: 'Trapper', cost: 85, unlock: 5, color: '#8d6e63', tags: ['ground', 'builder'],
       blurb: 'Drops traps on the path in its range. Traps work while it reloads.',
       stats: { range: 100, hitRadius: 14, startup: 0, active: 1, endlag: 150, hits: 1,
                damage: 5, kbGrowth: 40, baseKb: 20, launch: 'away', maxTraps: 3, trapType: 'bumper' },
@@ -252,7 +252,7 @@
     },
 
     tether: {
-      name: 'Tether', cost: 115, unlock: 4, color: '#ec407a', tags: ['control', 'ranged'],
+      name: 'Tether', cost: 115, unlock: 6, color: '#ec407a', tags: ['control', 'ranged'],
       blurb: 'Fires a chain hook that drags an enemy back toward it.',
       stats: { range: 150, hitRadius: 10, startup: 12, active: 6, endlag: 70, hits: 1,
                damage: 4, kbGrowth: 0, baseKb: 0, launch: 'pull', pullDistance: 80 },
@@ -277,7 +277,7 @@
     },
 
     coach: {
-      name: 'Coach', cost: 130, unlock: 4, color: '#ffffff', tags: ['support'],
+      name: 'Coach', cost: 130, unlock: 7, color: '#ffffff', tags: ['support'],
       blurb: 'Never attacks. Buffs every tower in its aura.',
       stats: { range: 110, startup: 0, active: 0, endlag: 0, hits: 0, damage: 0,
                kbGrowth: 0, baseKb: 0, launch: 'none',
@@ -410,10 +410,24 @@
 
   // Pick a target from `enemies` (already filtered to those in range).
   var TARGET_ALIASES = { percent: 'highPct', close: 'closest' };
-  function pickTarget(mode, enemies) {
+  // enemies: plain views with the fields above, or engine enemies (then pass
+  // the tower and ctx so we can derive progress, dist and edgeDist).
+  function pickTarget(mode, enemies, tower, ctx) {
     if (!enemies || !enemies.length) return null;
     var t = TARGETING[TARGET_ALIASES[mode] || mode] || TARGETING.first;
-    return enemies.slice().sort(t.cmp)[0];
+    if (!tower) return enemies.slice().sort(t.cmp)[0];
+    var len = (ctx && ctx.pathLength) || 1, b = ctx ? arenaBounds(ctx) : null;
+    var views = enemies.map(function (e) {
+      return {
+        e: e,
+        progress: e.progress !== undefined ? e.progress : num(e.pathDist, 0) / len,
+        percent: pctOf(e), weight: num(e.weight, 100),
+        edgeDist: b ? Math.min(e.x - b.x, b.x + b.w - e.x, e.y - b.y, b.y + b.h - e.y) : 0,
+        dist: Math.sqrt((e.x - tower.x) * (e.x - tower.x) + (e.y - tower.y) * (e.y - tower.y)),
+        isBoss: isBoss(e), shield: shieldHp(e)
+      };
+    });
+    return views.sort(t.cmp)[0].e;
   }
 
   function matchesPartner(spec, tower) {
@@ -462,7 +476,7 @@
 
   // ==========================================================================
   // Engine hooks: KD.TOWERS (flat defs in the engine's contract) and
-  // KD.TowerAI (update / fire / panel) plus KD.drawTower.
+  // KD.TowerAI (update / fire / panel / onKO) plus KD.buildTowerMesh and KD.animateTower.
   //
   // Tower object fields from the engine: id, type, def, x, y, level, state,
   // timer, target, targeting, data. We keep our state in t.data:
@@ -477,7 +491,7 @@
   function flatDef(id, stats) {
     var t = TOWERS[id];
     return {
-      id: id, name: t.name, cost: t.cost, color: t.color, blurb: t.blurb,
+      id: id, name: t.name, cost: t.cost, color: t.color, blurb: t.blurb, desc: t.blurb,
       range: stats.range, radius: stats.hitRadius || stats.range,
       startup: stats.startup, active: stats.active, cooldown: stats.endlag,
       damage: stats.damage, baseKb: stats.baseKb, kbGrowth: stats.kbGrowth,
@@ -496,12 +510,20 @@
 
   // ---- small utils ----
   function num(v, d) { return typeof v === 'number' && !isNaN(v) ? v : d; }
-  function pctOf(e) { return num(e.percent, num(e.pct, num(e.damage, 0))); }
+  function pctOf(e) { return num(e.percent, num(e.pct, 0)); }
+  function shieldHp(e) { return !e.shield ? 0 : typeof e.shield === 'number' ? e.shield : num(e.shield.hp, 0); }
+  function isBoss(e) { return !!(e.isBoss || e.boss === true || (e.def && e.def.boss)); }
+  function isArmored(e) { return !!(e.armored || (e.flags && e.flags.armor) || (e.def && e.def.traits && e.def.traits.indexOf && e.def.traits.indexOf('armor') !== -1)); }
   function angleTo(a, b) { return Math.atan2(b.y - a.y, b.x - a.x); }
   function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
   function kdOf(e) {
-    if (!e.kd) e.kd = { slowMult: 1, weightMult: 1, kbTakenMult: 1, dmgTakenMult: 1, noRecover: false, rattle: 0, timers: {} };
-    return e.kd;
+    var k = e.kd || (e.kd = {});
+    if (!k.timers) {
+      var defaults = { slowMult: 1, weightMult: 1, kbTakenMult: 1, dmgTakenMult: 1, noRecover: false, launchBoost: 0, rattle: 0 };
+      for (var f in defaults) if (k[f] === undefined) k[f] = defaults[f];
+      k.timers = {};
+    }
+    return k;
   }
   // Apply a timed status. key: one of slow, lighten, vuln, noRecover, rattle,
   // bumped, pulled, buried, snared, shieldBroken.
@@ -510,12 +532,12 @@
     k.timers[key] = Math.max(k.timers[key] || 0, frames);
     if (apply) apply(k);
   }
-  function hasStatus(e, key) { return !!(e.kd && e.kd.timers[key] > 0); }
+  function hasStatus(e, key) { return !!(e.kd && e.kd.timers && e.kd.timers[key] > 0); }
 
   function tickStatuses(enemies) {
     enemies.forEach(function (e) {
       var k = e.kd;
-      if (!k) return;
+      if (!k || !k.timers) return;
       for (var key in k.timers) {
         if (--k.timers[key] > 0) continue;
         delete k.timers[key];
@@ -525,6 +547,7 @@
         if (key === 'buried') k.dmgTakenMult = 1;
         if (key === 'noRecover') k.noRecover = false;
         if (key === 'rattle') k.rattle = 0;
+        if (key === 'tailwind') k.launchBoost = 0;
       }
     });
   }
@@ -537,6 +560,7 @@
 
   function launchAngle(kind, t, e, ctx) {
     if (kind === 'toward_edge') {
+      if (typeof ctx.nearestEdgeAngle === 'function') return ctx.nearestEdgeAngle(e.x, e.y);
       var b = arenaBounds(ctx);
       var d = [e.x - b.x, b.x + b.w - e.x, e.y - b.y, b.y + b.h - e.y];
       var i = d.indexOf(Math.min.apply(null, d));
@@ -599,27 +623,34 @@
     d.buffs = buffs;
     var def = flatDef(t.type, d.stats);
     def.startup = Math.max(1, Math.round(def.startup * buffs.speed));
-    def.cooldown = Math.max(0, Math.round(def.cooldown * buffs.speed));
+    def.cooldown = Math.max(1, Math.round(def.cooldown * buffs.speed));
     if (d.stats.special.rapidJab && d.rapidActive) def.cooldown = 2;
-    t.def = def;
-    t.level = (d.levels[0] | 0) + (d.levels[1] | 0);
+    def.kdOwned = true;
+    if (t.def && t.def.kdOwned) { for (var k in def) t.def[k] = def[k]; }
+    else t.def = def;
+    t.level = 1 + (d.levels[0] | 0) + (d.levels[1] | 0);
   }
 
+  // Saved fields (levels, aim, throwDir) are plain; runtime state is
+  // non-enumerable so saves and the engine's panel refresh key ignore it.
+  var RUNTIME = ['stats', 'buffs', 'traps', 'tar', 'roar', 'fires', 'rapidActive'];
   function ensureData(t, ctx) {
     if (!t.data) t.data = {};
     var d = t.data;
     if (!d.levels) {
       d.levels = [0, 0];
-      d.fires = 0;
       d.aim = 0;
       d.throwDir = TOWERS[t.type].stats.throwDir || null;
-      d.traps = [];
-      d.roar = { stacks: 0, frames: 0 };
-      if (!t.targeting || (TOWERS[t.type].targeting.indexOf(TARGET_ALIASES[t.targeting] || t.targeting) === -1 && TOWERS[t.type].defaultTarget)) {
-        t.targeting = TOWERS[t.type].defaultTarget || t.targeting;
-      }
-      refreshDef(t, ctx);
+      t.targeting = TOWERS[t.type].defaultTarget || t.targeting;
     }
+    if (!Object.prototype.hasOwnProperty.call(d, 'fires') || Object.keys(d).indexOf('fires') !== -1) {
+      var init = { stats: null, buffs: null, traps: [], tar: [], roar: { stacks: 0, frames: 0 }, fires: 0, rapidActive: false };
+      RUNTIME.forEach(function (k) {
+        var v = Object.prototype.hasOwnProperty.call(d, k) && d[k] != null ? d[k] : init[k];
+        Object.defineProperty(d, k, { value: v, writable: true, enumerable: false, configurable: true });
+      });
+    }
+    if (!d.buffs || !d.stats || !t.def || !t.def.kdOwned) refreshDef(t, ctx);
     return d;
   }
 
@@ -627,9 +658,12 @@
   // opts: damage, kbGrowth, baseKb, launch, stun, spike, ranged, kbMult, dmgMult
   function doHit(t, e, opts, ctx) {
     var d = t.data, s = d.stats, sp = s.special, k = kdOf(e);
-    var dmgMult = num(opts.dmgMult, 1) * k.dmgTakenMult;
-    var kbMult = num(opts.kbMult, 1) * k.kbTakenMult * d.buffs.kbMult;
-    if (e.armored || e.armor) kbMult *= d.buffs.armorKbMult;
+    // The engine applies run mods and enemy.kd.dmgTakenMult/kbTakenMult itself.
+    var m = t.mult || {};
+    var dmgMult = num(opts.dmgMult, 1) * num(m.damage, 1);
+    var kbMult = num(opts.kbMult, 1) * d.buffs.kbMult;
+    var growthMult = num(m.kb, 1), baseMult = num(m.baseKb, 1);
+    if (isArmored(e)) kbMult *= d.buffs.armorKbMult;
 
     // Rattle: knockback taken per stack; Shatter Point doubles at max stacks.
     if (k.rattle > 0) {
@@ -659,8 +693,9 @@
     var launch = opts.launch || s.launch;
     var hit = {
       damage: num(opts.damage, s.damage) * dmgMult,
-      kbGrowth: launch === 'none' ? 0 : num(opts.kbGrowth, s.kbGrowth) * kbMult,
-      baseKb: launch === 'none' ? 0 : num(opts.baseKb, s.baseKb) * kbMult,
+      kbGrowth: launch === 'none' ? 0 : num(opts.kbGrowth, s.kbGrowth) * kbMult * growthMult,
+      baseKb: launch === 'none' ? 0 : num(opts.baseKb, s.baseKb) * kbMult * baseMult,
+      noKb: launch === 'none',
       angle: launchAngle(launch, t, e, ctx),
       tower: t,
       ranged: !!opts.ranged,
@@ -668,11 +703,12 @@
       stun: opts.stun || 0,
       shieldDamage: num(opts.shieldDamage, s.shieldDamage || 0),
       noStale: d.buffs.noStale,
+      ignoreShield: !!opts.ignoreShield,
       ko: !!opts.ko
     };
-    var hadShield = num(e.shield, 0) > 0;
+    var hadShield = shieldHp(e) > 0;
     ctx.hit(e, hit);
-    if (hadShield && num(e.shield, 0) <= 0) onShieldBreak(t, e, ctx);
+    if (hadShield && shieldHp(e) <= 0) onShieldBreak(t, e, ctx);
 
     // Jabber Pressure path: Rattle stacks.
     if (sp.rattle) {
@@ -722,7 +758,7 @@
         opts.kbMult = sp.sweetspot.kbMult;
         if (ctx.fx) ctx.fx('sweetspot', e.x, e.y);
         if (sp.homeRun && pctOf(e) >= sp.homeRun.threshold) {
-          if (e.isBoss || e.boss) opts.kbMult *= sp.homeRun.bossKbMult;
+          if (isBoss(e)) opts.kbMult *= sp.homeRun.bossKbMult;
           else { opts.ko = true; opts.kbMult *= 10; }
         }
       }
@@ -755,7 +791,7 @@
     spiker: function (t, e, ctx) {
       var s = t.data.stats, sp = s.special, opts = {};
       t.data.fires++;
-      if (sp.crackKo && pctOf(e) >= sp.crackKo.threshold && (e.overPit || (ctx.arena && ctx.arena.isPit && ctx.arena.isPit(e.x, e.y)))) opts.ko = true;
+      if (sp.crackKo && pctOf(e) >= sp.crackKo.threshold && (e.overPit || (ctx.overVoid && ctx.overVoid(e.x, e.y)) || (ctx.arena && ctx.arena.isPit && ctx.arena.isPit(e.x, e.y)))) opts.ko = true;
       if (sp.bury && !e.airborne) {
         opts.stun = sp.bury.duration; opts.launch = 'none';
         setStatus(e, 'buried', sp.bury.duration, function (k) { k.dmgTakenMult = Math.max(k.dmgTakenMult, sp.bury.damageTakenMult || 1); });
@@ -770,11 +806,11 @@
 
     grabber: function (t, e, ctx) {
       var s = t.data.stats, sp = s.special;
-      if (num(e.shield, 0) > 0 && !sp.grabIgnoresShield) { doHit(t, e, {}, ctx); return; }
+      if (shieldHp(e) > 0 && !sp.grabIgnoresShield) { doHit(t, e, {}, ctx); return; }
       var throws = 1;
       if (sp.chainGrab) throws = sp.chainGrab.max;
       for (var i = 0; i < throws; i++) {
-        if (sp.pummel) doHit(t, e, { damage: sp.pummel.hits * sp.pummel.damage, launch: 'none', stun: 10 }, ctx);
+        if (sp.pummel) doHit(t, e, { damage: sp.pummel.hits * sp.pummel.damage, launch: 'none', stun: 10, ignoreShield: !!sp.grabIgnoresShield }, ctx);
         if (sp.giantSwing) {
           ctx.enemiesNear(e.x, e.y, sp.giantSwing.radius).forEach(function (o) {
             if (o !== e) doHit(t, o, { damage: sp.giantSwing.damage, kbGrowth: sp.giantSwing.kbGrowth }, ctx);
@@ -783,7 +819,7 @@
         var last = i === throws - 1 || pctOf(e) >= (sp.chainGrab ? sp.chainGrab.underPct : 0);
         if (last) {
           setStatus(e, 'thrown', 60);
-          doHit(t, e, { launch: t.data.throwDir || 'toward_edge' }, ctx);
+          doHit(t, e, { launch: t.data.throwDir || 'toward_edge', ignoreShield: !!sp.grabIgnoresShield }, ctx);
           break;
         }
         doHit(t, e, { launch: 'none', stun: 8 }, ctx); // regrab throw: small %
@@ -829,7 +865,7 @@
         if (other) targets.push(other);
       }
       targets.forEach(function (o) {
-        if (sp.lighten && (!(o.isBoss || o.boss) || sp.lighten.affectsBoss) && (!(o.armored || o.armor) || sp.lighten.affectsArmor)) {
+        if (sp.lighten && (!isBoss(o) || sp.lighten.affectsBoss) && (!isArmored(o) || sp.lighten.affectsArmor)) {
           setStatus(o, 'lighten', sp.lighten.duration, function (k) { k.weightMult = Math.min(k.weightMult, sp.lighten.weightMult); });
         }
         setStatus(o, 'pulled', 60);
@@ -842,7 +878,8 @@
   // ---- per-frame behaviour for passive towers ----
   function updateGale(t, ctx) {
     var s = t.data.stats, sp = s.special;
-    if (sp.autoAim && t.target) t.data.aim = angleTo(t, t.target);
+    if (sp.autoAim) { var tg = pickTarget(t.targeting, ctx.enemiesNear(t.x, t.y, s.range), t, ctx); if (tg) t.data.aim = angleTo(t, tg); }
+    t.aim = t.data.aim;
     if (frameNo % 6 !== 0) return;
     var half = s.coneDeg * Math.PI / 360;
     ctx.enemiesNear(t.x, t.y, s.range).forEach(function (e) {
@@ -857,7 +894,6 @@
       // Wind is a nudge in the cone direction; the engine moves the enemy.
       var cx = Math.cos(t.data.aim) * force * 6, cy = Math.sin(t.data.aim) * force * 6;
       if (typeof ctx.push === 'function') ctx.push(e, cx, cy);
-      else { e.x += cx; e.y += cy; }
       k.windFrame = frameNo;
     });
   }
@@ -873,7 +909,7 @@
           var sn = sp.snare;
           setStatus(e, 'snared', sn.duration);
           if (sn.kbTakenMult) setStatus(e, 'vuln', sn.duration + 30, function (k) { k.kbTakenMult = Math.max(k.kbTakenMult, sn.kbTakenMult); });
-          if (sn.breaksArmor) { e.armored = false; e.armor = 0; }
+          if (sn.breaksArmor) { e.armored = false; if (e.flags) e.flags.armor = false; }
           doHit(t, e, { stun: sn.duration, launch: 'none' }, ctx);
         } else {
           var opts = {};
@@ -883,7 +919,6 @@
         }
       });
       if (sp.tar) {
-        t.data.tar = t.data.tar || [];
         t.data.tar.push({ x: tr.x, y: tr.y, frames: sp.tar.duration });
       }
       tr.charges--;
@@ -891,7 +926,7 @@
       if (ctx.fx) ctx.fx(s.trapType === 'snare' ? 'snare' : 'bumper', tr.x, tr.y);
       return tr.charges > 0;
     });
-    if (t.data.tar) {
+    if (t.data.tar.length) {
       t.data.tar = t.data.tar.filter(function (p) {
         ctx.enemiesNear(p.x, p.y, sp.tar.radius).forEach(function (e) {
           setStatus(e, 'slow', 2, function (k) { k.slowMult = Math.min(k.slowMult, 1 - sp.tar.slow); });
@@ -931,42 +966,56 @@
 
   function esc(sx) { return String(sx).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); }
 
+  var PANEL_CSS = '.kdt{font-size:12px;line-height:1.3;text-align:left}.kdt h3{margin:0 0 2px}.kdt .bl{color:#aab;margin:0 0 6px}' +
+    '.kdt .pa{background:#1b1b2e;border:2px solid #0b0b14;border-radius:8px;padding:5px 6px;margin:0 0 6px}.kdt .pa.off{opacity:.55}' +
+    '.kdt .pn{font-weight:700}.kdt .pips{float:right;letter-spacing:2px}.kdt .pips i{font-style:normal;color:#444}.kdt .pips i.on{color:#ffd166}' +
+    '.kdt .ow{color:#8c8;margin:2px 0}.kdt .nx{margin:4px 0 0}.kdt .nx button{width:100%;text-align:left;white-space:normal}' +
+    '.kdt .nx small{display:block;color:#ccd;margin-top:2px}.kdt .lab{color:#99a;margin:6px 0 2px}.kdt .row{display:flex;flex-wrap:wrap;gap:3px}' +
+    '.kdt .syn{color:#80deea;margin:6px 0 4px}.kdt .dim{color:#778}.kdt .kd-btn.on{background:#ffd166;color:#111}';
+  function injectCss() {
+    if (typeof document === 'undefined' || document.getElementById('kdt-css')) return;
+    var st = document.createElement('style'); st.id = 'kdt-css'; st.textContent = PANEL_CSS; document.head.appendChild(st);
+  }
+
   function panel(t, ctx) {
+    injectCss();
     var d = ensureData(t, ctx), def = TOWERS[t.type], coins = coinsGet(ctx);
-    var h = '<div class="kd-tower"><b style="color:' + def.color + '">' + esc(def.name) + '</b> <small>' + esc(def.blurb) + '</small>';
+    var h = '<div class="kdt"><h3 style="color:' + def.color + '">' + esc(def.name) + '</h3><p class="bl">' + esc(def.blurb) + '</p>';
     def.paths.forEach(function (p, pi) {
-      h += '<div class="kd-path"><b>' + esc(p.name) + '</b> <small>' + esc(p.desc) + '</small><ol>';
-      p.tiers.forEach(function (tier, ti) {
-        var owned = ti < (d.levels[pi] | 0);
-        var isNext = ti === (d.levels[pi] | 0);
-        var allowed = isNext && canUpgrade(d.levels, pi);
-        var cost = costWithDiscount(t, tier.cost);
-        h += '<li class="' + (owned ? 'owned' : allowed ? 'next' : 'locked') + '">';
-        if (allowed) h += '<button data-kd="up:' + pi + '"' + (coins < cost ? ' disabled' : '') + '>' + esc(tier.name) + ' ($' + cost + ')</button>';
-        else h += (owned ? '&#10003; ' : '') + esc(tier.name);
-        h += ' <small>' + esc(tier.desc) + '</small></li>';
-      });
-      h += '</ol></div>';
+      var lv = d.levels[pi] | 0, next = p.tiers[lv], allowed = next && canUpgrade(d.levels, pi);
+      var pips = '';
+      for (var i = 0; i < p.tiers.length; i++) pips += '<i' + (i < lv ? ' class="on"' : '') + '>&#9679;</i>';
+      h += '<div class="pa' + (!next || allowed ? '' : ' off') + '"><span class="pn">' + esc(p.name) + '</span><span class="pips">' + pips + '</span>';
+      if (lv > 0) h += '<div class="ow">' + p.tiers.slice(0, lv).map(function (x) { return '&#10003; ' + esc(x.name); }).join('<br>') + '</div>';
+      else h += '<div class="dim">' + esc(p.desc) + '</div>';
+      if (next && allowed) {
+        var cost = costWithDiscount(t, next.cost);
+        h += '<div class="nx"><button class="kd-btn kd-small" data-kd="up:' + pi + '"' + (coins < cost ? ' disabled' : '') + '>' + esc(next.name) + ' &middot; ' + cost +
+          '<small>' + esc(next.desc) + '</small></button></div>';
+      } else if (next) {
+        h += '<div class="dim">Locked: the other path is past tier 1.</div>';
+      }
+      h += '</div>';
     });
     if (def.targeting.length) {
-      h += '<div class="kd-target">Target: ';
+      h += '<div class="lab">Target</div><div class="row">';
       def.targeting.forEach(function (m) {
         var cur = (TARGET_ALIASES[t.targeting] || t.targeting) === m;
-        h += '<button data-kd="tg:' + m + '"' + (cur ? ' class="on"' : '') + ' title="' + esc(TARGETING[m].desc) + '">' + esc(TARGETING[m].label) + '</button>';
+        h += '<button class="kd-btn kd-small' + (cur ? ' on' : '') + '" data-kd="tg:' + m + '" title="' + esc(TARGETING[m].desc) + '">' + esc(TARGETING[m].label) + '</button>';
       });
       h += '</div>';
     }
     if (def.throwOptions) {
-      h += '<div class="kd-throw">Throw: ';
+      h += '<div class="lab">Throw</div><div class="row">';
       def.throwOptions.forEach(function (o) {
-        h += '<button data-kd="th:' + o + '"' + (d.throwDir === o ? ' class="on"' : '') + '>' + { toward_edge: 'Edge', path_back: 'Back', toward_tower: 'Into tower' }[o] + '</button>';
+        h += '<button class="kd-btn kd-small' + (d.throwDir === o ? ' on' : '') + '" data-kd="th:' + o + '">' + { toward_edge: 'Edge', path_back: 'Back', toward_tower: 'Into tower' }[o] + '</button>';
       });
       h += '</div>';
     }
-    if (def.aimable) h += '<div class="kd-aim">Aim: <button data-kd="aim:-1">&#8634;</button><button data-kd="aim:1">&#8635;</button></div>';
+    if (def.aimable && !(d.stats.special.autoAim)) h += '<div class="lab">Aim</div><div class="row"><button class="kd-btn kd-small" data-kd="aim:-1">&#8634; Left</button><button class="kd-btn kd-small" data-kd="aim:1">Right &#8635;</button></div>';
     var syn = synergiesFor(t, ctx);
-    if (syn.length) h += '<div class="kd-syn">Synergy: ' + syn.map(function (id) { var sy = synergy(id); return '<span title="' + esc(sy.desc) + '">' + esc(sy.name) + '</span>'; }).join(', ') + '</div>';
-    h += '<div class="kd-sell">Sell value: $' + d.stats.sellValue + '</div></div>';
+    if (syn.length) h += '<div class="syn">' + syn.map(function (id) { var sy = synergy(id); return '&#9733; <b>' + esc(sy.name) + '</b>: ' + esc(sy.desc); }).join('<br>') + '</div>';
+    h += '</div>';
 
     return {
       html: h,
@@ -980,6 +1029,7 @@
           var cost = costWithDiscount(t, def.paths[pi].tiers[d.levels[pi]].cost);
           if (coinsGet(ctx) < cost || !coinsSpend(ctx, cost)) return false;
           d.levels[pi]++;
+          t.spent = num(t.spent, 0) + cost;
           refreshDef(t, ctx);
           synCache.frame = -999;
           if (ctx.fx) ctx.fx('upgrade', t.x, t.y);
@@ -987,50 +1037,231 @@
         }
         if (kind === 'tg') { t.targeting = val; return true; }
         if (kind === 'th') { d.throwDir = val; return true; }
-        if (kind === 'aim') { d.aim += (+val) * Math.PI / 4; return true; }
+        if (kind === 'aim') { d.aim += (+val) * Math.PI / 4; t.aim = d.aim; return true; }
         return false;
       }
     };
   }
 
-  // ---- drawing: simple original shapes ----
-  var GLYPH = { jabber: 'J', slugger: 'S', spinner: '@', spiker: 'V', grabber: 'G', zapper: 'Z', gale: '~', trapper: 'T', tether: '&', coach: 'C' };
-  function drawTower(g, t, frame) {
+  // ---- 3D looks: original toy-robot strikers, cel-shaded by the engine ----
+  // KD.buildTowerMesh(THREE, t, R) and KD.animateTower(obj, t, frame, R).
+  // 1 world unit = 10 sim px, ground at y = 0. The engine rebuilds the mesh
+  // when t.level changes, so upgrade gems on the base update by themselves.
+  var WS = 0.1; // world units per sim px
+
+  function buildTowerMesh(THREE, t, R) {
     var def = TOWERS[t.type];
-    if (!def) return;
-    var d = t.data || {}, s = d.stats || def.stats;
-    g.save();
-    if (t.type === 'coach') {
-      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.setLineDash([6, 6]);
-      g.beginPath(); g.arc(t.x, t.y, s.range, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    if (!def) return null;
+    var toon = function (geo, color, ol) { return R.toonMesh(geo, color, ol); };
+    var col = new THREE.Color(def.color), dark = col.clone().offsetHSL(0, 0, -0.18), light = col.clone().offsetHSL(0, 0, 0.12);
+    var grp = new THREE.Group(), u = { parts: {} }, P = u.parts;
+    var r = 1.4;
+
+    // shared base: dark plinth with a colored band
+    var base = toon(new THREE.CylinderGeometry(r * 1.1, r * 1.25, 0.6, 14), 0x2e3140, 1.06);
+    base.position.y = 0.3; grp.add(base);
+    var band = toon(new THREE.CylinderGeometry(r * 1.13, r * 1.13, 0.18, 14), col, 0);
+    band.position.y = 0.5; grp.add(band);
+
+    // turret rotates to face the target (t.aim)
+    var turret = new THREE.Group(); grp.add(turret); P.turret = turret;
+    var gem = new THREE.SphereGeometry(0.16, 8, 6);
+
+    switch (t.type) {
+      case 'jabber': {
+        var body = toon(new THREE.BoxGeometry(1.4, 1.5, 1.3), col); body.position.y = 1.45; turret.add(body);
+        var head = toon(new THREE.BoxGeometry(1.0, 0.7, 1.0), light); head.position.y = 2.55; turret.add(head);
+        var eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.7), new THREE.MeshBasicMaterial({ color: 0x0b0b14 }));
+        eye.position.set(0.52, 2.6, 0); turret.add(eye);
+        P.fists = [-0.45, 0.45].map(function (z) {
+          var f = toon(new THREE.BoxGeometry(0.5, 0.45, 0.45), 0xffffff); f.position.set(0.9, 1.6, z); turret.add(f); return f;
+        });
+        break;
+      }
+      case 'slugger': {
+        var b2 = toon(new THREE.CylinderGeometry(0.85, 1.0, 1.8, 12), col); b2.position.y = 1.5; turret.add(b2);
+        var h2 = toon(new THREE.SphereGeometry(0.6, 14, 10), light); h2.position.y = 2.75; turret.add(h2);
+        var pivot = new THREE.Group(); pivot.position.set(0.3, 2.0, 0); turret.add(pivot);
+        var handle = toon(new THREE.CylinderGeometry(0.12, 0.12, 1.8, 8), 0x6d4c41, 1.15); handle.rotation.z = -Math.PI / 2; handle.position.x = 0.9; pivot.add(handle);
+        var headH = toon(new THREE.BoxGeometry(0.8, 0.8, 0.8), dark); headH.position.x = 1.9; pivot.add(headH);
+        P.pivot = pivot;
+        break;
+      }
+      case 'spinner': {
+        var top = toon(new THREE.ConeGeometry(1.0, 1.6, 14), col); top.rotation.x = Math.PI; top.position.y = 1.5; grp.add(top);
+        var cap = toon(new THREE.SphereGeometry(0.5, 12, 8), light); cap.position.y = 2.4; grp.add(cap);
+        var rotor = new THREE.Group(); rotor.position.y = 1.8; grp.add(rotor);
+        for (var i = 0; i < 3; i++) {
+          var arm = toon(new THREE.BoxGeometry(1.6, 0.25, 0.3), dark); var a = i * Math.PI * 2 / 3;
+          arm.position.set(Math.cos(a) * 0.9, 0, Math.sin(a) * 0.9); arm.rotation.y = -a; rotor.add(arm);
+          var ball = toon(new THREE.SphereGeometry(0.28, 10, 8), 0xffffff); ball.position.set(Math.cos(a) * 1.75, 0, Math.sin(a) * 1.75); rotor.add(ball);
+        }
+        P.rotor = rotor;
+        break;
+      }
+      case 'spiker': {
+        var post = toon(new THREE.BoxGeometry(0.9, 2.4, 0.9), col); post.position.y = 1.7; turret.add(post);
+        var beam = toon(new THREE.BoxGeometry(1.8, 0.35, 0.5), dark); beam.position.set(0.7, 2.9, 0); turret.add(beam);
+        var spike = toon(new THREE.ConeGeometry(0.35, 1.0, 8), 0xffffff); spike.rotation.z = Math.PI; spike.position.set(1.5, 2.3, 0); turret.add(spike);
+        P.spike = spike;
+        break;
+      }
+      case 'grabber': {
+        var b5 = toon(new THREE.SphereGeometry(0.95, 14, 10), col); b5.position.y = 1.5; b5.scale.y = 0.9; turret.add(b5);
+        var armG = toon(new THREE.BoxGeometry(1.4, 0.3, 0.3), dark); armG.position.set(1.2, 1.6, 0); turret.add(armG);
+        P.claws = [-1, 1].map(function (side) {
+          var c = toon(new THREE.BoxGeometry(0.6, 0.18, 0.18), 0xffffff); c.position.set(2.0, 1.6, side * 0.25); turret.add(c); return c;
+        });
+        P.armG = armG;
+        break;
+      }
+      case 'zapper': {
+        var b6 = toon(new THREE.CylinderGeometry(0.7, 0.9, 1.6, 10), col); b6.position.y = 1.4; turret.add(b6);
+        var barrel = toon(new THREE.CylinderGeometry(0.22, 0.28, 1.4, 10), dark); barrel.rotation.z = -Math.PI / 2; barrel.position.set(0.9, 1.7, 0); turret.add(barrel);
+        var ant = toon(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), 0x333333, 0); ant.position.y = 2.6; turret.add(ant);
+        var orb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), new THREE.MeshBasicMaterial({ color: 0xf4ff81 }));
+        orb.position.y = 3.1; turret.add(orb);
+        P.orb = orb; P.barrel = barrel;
+        break;
+      }
+      case 'gale': {
+        var stand = toon(new THREE.CylinderGeometry(0.25, 0.35, 1.6, 8), dark); stand.position.y = 1.2; grp.add(stand);
+        var ring = toon(new THREE.TorusGeometry(1.1, 0.15, 8, 20), col); ring.rotation.y = Math.PI / 2; ring.position.set(0.2, 2.3, 0); turret.add(ring);
+        var blades = new THREE.Group(); blades.position.set(0.2, 2.3, 0); turret.add(blades);
+        for (var j = 0; j < 4; j++) {
+          var bl = toon(new THREE.BoxGeometry(0.08, 0.9, 0.35), light, 1.1); bl.position.y = 0; bl.rotation.x = j * Math.PI / 2;
+          bl.geometry.translate(0, 0.5, 0); blades.add(bl);
+        }
+        P.blades = blades;
+        // wind cone (sim px -> world)
+        var s0 = (t.data && t.data.stats) || def.stats;
+        var len = s0.range * WS, half = s0.coneDeg * Math.PI / 360;
+        var cone = new THREE.Mesh(new THREE.CircleGeometry(len, 24, -half, half * 2),
+          new THREE.MeshBasicMaterial({ color: 0x90caf9, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+        cone.rotation.x = -Math.PI / 2; cone.position.y = 0.06; turret.add(cone);
+        P.cone = cone;
+        break;
+      }
+      case 'trapper': {
+        var crate = toon(new THREE.BoxGeometry(1.6, 1.3, 1.6), 0x8d6e63); crate.position.y = 1.25; grp.add(crate);
+        var lid = toon(new THREE.BoxGeometry(1.7, 0.2, 1.7), col); lid.position.y = 2.0; grp.add(lid);
+        var gauge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.9), new THREE.MeshBasicMaterial({ color: 0xffab40 }));
+        gauge.position.set(0.82, 1.3, 0); grp.add(gauge);
+        P.lid = lid;
+        P.trapGroup = new THREE.Group(); grp.add(P.trapGroup);
+        P.trapGeo = new THREE.CylinderGeometry(0.55, 0.65, 0.25, 12);
+        P.traps = [];
+        break;
+      }
+      case 'tether': {
+        var b9 = toon(new THREE.CylinderGeometry(0.8, 0.8, 1.4, 6), col); b9.position.y = 1.3; turret.add(b9);
+        var reel = toon(new THREE.TorusGeometry(0.45, 0.14, 8, 16), dark); reel.position.set(0, 2.3, 0); turret.add(reel);
+        var hook = toon(new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4), 0xffffff, 1.15);
+        hook.position.set(1.0, 1.7, 0); turret.add(hook);
+        var chain = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 6), new THREE.MeshBasicMaterial({ color: 0x555555 }));
+        chain.rotation.z = Math.PI / 2; turret.add(chain);
+        P.hook = hook; P.chain = chain; P.reel = reel;
+        break;
+      }
+      case 'coach': {
+        var b10 = toon(new THREE.CylinderGeometry(0.75, 0.9, 1.7, 12), 0xeeeeee); b10.position.y = 1.45; grp.add(b10);
+        var h10 = toon(new THREE.SphereGeometry(0.6, 14, 10), 0xffffff); h10.position.y = 2.7; grp.add(h10);
+        var capC = toon(new THREE.CylinderGeometry(0.62, 0.62, 0.25, 14), 0xe53935); capC.position.y = 3.0; grp.add(capC);
+        var brim = toon(new THREE.BoxGeometry(0.6, 0.08, 0.8), 0xe53935, 0); brim.position.set(0.55, 2.92, 0); turret.add(brim);
+        var whistle = toon(new THREE.SphereGeometry(0.15, 8, 6), 0xffd54f, 0); whistle.position.set(0.6, 2.2, 0); turret.add(whistle);
+        var s1 = (t.data && t.data.stats) || def.stats;
+        var aura = new THREE.Mesh(new THREE.RingGeometry(s1.range * WS - 0.25, s1.range * WS, 48),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+        aura.rotation.x = -Math.PI / 2; aura.position.y = 0.05; grp.add(aura);
+        P.aura = aura;
+        break;
+      }
     }
-    if (t.type === 'gale') {
-      var half = s.coneDeg * Math.PI / 360, aim = d.aim || 0;
-      g.fillStyle = 'rgba(144,202,249,' + (0.10 + 0.05 * Math.sin(frame / 8)) + ')';
-      g.beginPath(); g.moveTo(t.x, t.y); g.arc(t.x, t.y, s.range, aim - half, aim + half); g.closePath(); g.fill();
+
+    // upgrade gems: yellow for path 1, cyan for path 2
+    var lv = (t.data && t.data.levels) || [0, 0];
+    var n = 0;
+    for (var p = 0; p < 2; p++) for (var g = 0; g < (lv[p] | 0); g++) {
+      var gm = new THREE.Mesh(gem, new THREE.MeshBasicMaterial({ color: p === 0 ? 0xffeb3b : 0x4dd0e1 }));
+      var ang = Math.PI * 0.75 + n * 0.45;
+      gm.position.set(Math.cos(ang) * r * 1.15, 0.55, Math.sin(ang) * r * 1.15);
+      grp.add(gm); n++;
     }
-    (d.traps || []).forEach(function (tr) {
-      g.fillStyle = s.trapType === 'snare' ? '#5d4037' : '#ffab40';
-      g.beginPath(); g.arc(tr.x, tr.y, 7, 0, Math.PI * 2); g.fill();
-    });
-    (d.tar || []).forEach(function (p) {
-      g.fillStyle = 'rgba(40,30,20,0.35)';
-      g.beginPath(); g.arc(p.x, p.y, s.special.tar.radius, 0, Math.PI * 2); g.fill();
-    });
-    var busy = t.state === 'active' ? 3 : t.state === 'startup' ? -2 : 0;
-    var r = 14 + busy * 0.5;
-    g.fillStyle = '#263238';
-    g.beginPath(); g.arc(t.x, t.y + 3, r + 2, 0, Math.PI * 2); g.fill();
-    g.fillStyle = def.color;
-    g.beginPath(); g.arc(t.x, t.y, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#102027'; g.font = 'bold 13px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(GLYPH[t.type] || '?', t.x, t.y + 1);
-    var lv = d.levels || [0, 0];
-    for (var p = 0; p < 2; p++) for (var i = 0; i < lv[p]; i++) {
-      g.fillStyle = p === 0 ? '#ffeb3b' : '#80deea';
-      g.fillRect(t.x - 12 + i * 5 + p * 14, t.y + r + 4, 4, 4);
+    grp.userData = u;
+    return grp;
+  }
+
+  function animateTower(obj, t, frame, R) {
+    var P = obj.userData && obj.userData.parts;
+    if (!P) return;
+    if (P.turret && t.aim !== undefined) P.turret.rotation.y = -t.aim;
+    var phase = 0; // -1 winding up, 1 striking, 0 idle/cooldown
+    if (t.state === 'startup') phase = -1;
+    else if (t.state === 'active') phase = 1;
+    var d = t.data || {};
+    switch (t.type) {
+      case 'jabber':
+        P.fists.forEach(function (f, i) { f.position.x = 0.9 + (phase === 1 ? ((frame + i * 3) % 6 < 3 ? 0.9 : 0.2) : phase === -1 ? -0.15 : 0); });
+        break;
+      case 'slugger':
+        P.pivot.rotation.y = phase === -1 ? 1.2 : phase === 1 ? -0.5 : 0.2;
+        P.pivot.rotation.z = phase === -1 ? 0.3 : 0;
+        break;
+      case 'spinner':
+        P.rotor.rotation.y += phase === 1 ? 0.6 : phase === -1 ? 0.15 : 0.03;
+        break;
+      case 'spiker':
+        P.spike.position.y = phase === 1 ? 1.0 : phase === -1 ? 2.6 : 2.3;
+        break;
+      case 'grabber':
+        var reach = phase === 1 ? 1.0 : 0;
+        P.armG.position.x = 1.2 + reach * 0.5;
+        P.claws.forEach(function (c, i) { c.position.x = 2.0 + reach; c.position.z = (i ? 1 : -1) * (phase === -1 ? 0.45 : 0.18); });
+        break;
+      case 'zapper':
+        P.orb.scale.setScalar(1 + 0.2 * Math.sin(frame / 6) + (phase === 1 ? 0.5 : 0));
+        P.barrel.position.x = phase === 1 ? 0.7 : 0.9;
+        break;
+      case 'gale':
+        P.blades.rotation.x += 0.35;
+        P.cone.material.opacity = 0.1 + 0.05 * Math.sin(frame / 8);
+        break;
+      case 'trapper': {
+        var traps = d.traps || [];
+        while (P.traps.length < traps.length) {
+          var m = R.toonMesh(P.trapGeo, 0xffab40, 1.1);
+          P.trapGroup.add(m); P.traps.push(m);
+        }
+        P.traps.forEach(function (m, i) {
+          var tr = traps[i];
+          m.visible = !!tr;
+          if (!tr) return;
+          // trap group is not rotated, so offsets map straight to world
+          m.position.set((tr.x - t.x) * WS, 0.15, (tr.y - t.y) * WS);
+          var snare = d.stats && d.stats.trapType === 'snare';
+          m.material.color.set(snare ? 0x5d4037 : 0xffab40);
+          m.scale.y = tr.cool > 0 ? 0.4 : 1;
+        });
+        P.lid.position.y = 2.0 + (phase !== 0 ? 0.3 : 0);
+        break;
+      }
+      case 'tether': {
+        var ext = 0;
+        if (phase === 1 && t.target) ext = Math.min(15, Math.sqrt((t.target.x - t.x) * (t.target.x - t.x) + (t.target.y - t.y) * (t.target.y - t.y)) * WS);
+        P.hook.position.x = 1.0 + ext;
+        P.chain.visible = ext > 0;
+        P.chain.scale.y = Math.max(0.01, ext);
+        P.chain.position.set(1.0 + ext / 2, 1.7, 0);
+        P.reel.rotation.z += phase === 1 ? 0.4 : 0;
+        break;
+      }
+      case 'coach': {
+        var roar = d.roar && d.roar.frames > 0 ? d.roar.stacks : 0;
+        P.aura.material.opacity = 0.18 + 0.08 * Math.sin(frame / 12) + roar * 0.08;
+        if (P.turret) P.turret.rotation.y = frame / 90;
+        break;
+      }
     }
-    g.restore();
   }
 
   function installEngineHooks(KD, api) {
@@ -1040,7 +1271,7 @@
         // Advance our clock once per frame (first tower in the list).
         if (!ctx.towers || ctx.towers[0] === t) {
           frameNo = num(ctx.frame, frameNo + 1);
-          tickStatuses(ctx.enemiesNear ? ctx.enemiesNear(0, 0, 1e6) : []);
+          tickStatuses(ctx.enemies || (ctx.enemiesNear ? ctx.enemiesNear(0, 0, 1e6) : []));
         }
         var d = ensureData(t, ctx);
         if (frameNo % 30 === 0) refreshDef(t, ctx);
@@ -1057,10 +1288,11 @@
         return true;
       },
       panel: panel,
-      onKO: onKO,
-      pickTarget: pickTarget
+      onKO: onKO
     };
-    KD.drawTower = drawTower;
+    api.pickTarget = pickTarget;
+    KD.buildTowerMesh = buildTowerMesh;
+    KD.animateTower = animateTower;
   }
 
   var api = {

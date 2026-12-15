@@ -5,6 +5,8 @@
 var assert = require('assert');
 var T = require('../src/towers.js');
 var KD = globalThis.KD;
+var THREE = require('../vendor/three.min.js');
+var R = { toonMesh: function (g, c) { return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c })); } };
 
 var passed = 0;
 function test(name, fn) { fn(); passed++; console.log('ok  ' + name); }
@@ -80,18 +82,19 @@ test('synergies activate by distance', function () {
 function makeCtx(towers, enemies, log) {
   var coins = 100000, projectiles = [];
   var ctx = {
-    frame: 0, towers: towers, arena: { blast: { x: 0, y: 0, w: 960, h: 540 } },
+    frame: 0, towers: towers, enemies: enemies, pathLength: 1000, arena: { blast: { x: 0, y: 0, w: 960, h: 540 } },
     hit: function (e, h) {
       ['damage', 'kbGrowth', 'baseKb', 'angle', 'stun'].forEach(function (k) {
         assert(typeof h[k] === 'number' && isFinite(h[k]), 'hit.' + k + ' = ' + h[k] + ' from ' + h.tower.type);
       });
       assert(h.damage >= 0 && h.kbGrowth >= 0 && h.baseKb >= 0);
+      if (e.shield && e.shield.hp > 0 && !h.ignoreShield) { e.shield.hp -= h.shieldDamage || h.damage; return; }
       e.percent += h.damage; e.stun = Math.max(e.stun, h.stun);
       log.push(h.tower.type);
     },
     enemiesNear: function (x, y, r) { return enemies.filter(function (e) { var dx = e.x - x, dy = e.y - y; return dx * dx + dy * dy <= r * r; }); },
     projectile: function (p) { projectiles.push(p); },
-    coins: { get: function () { return coins; }, spend: function (n) { coins -= n; return true; } },
+    coins: coins, spend: function (n) { coins -= n; ctx.coins = coins; return true; },
     push: function (e, dx, dy) { e.pushed = (e.pushed || 0) + Math.abs(dx) + Math.abs(dy); },
     fx: function () {}
   };
@@ -107,7 +110,7 @@ test('every tower fires at every upgrade combo in a mock engine', function () {
       return { id: i + 1, type: id, x: 200 + (i % 5) * 60, y: 200 + Math.floor(i / 5) * 60, state: 'idle', data: null, targeting: 'first' };
     });
     var enemies = [];
-    for (var k = 0; k < 12; k++) enemies.push({ x: 180 + k * 30, y: 230, percent: k * 15, weight: 100, shield: k % 3 === 0 ? 5 : 0, stun: 0, progress: k / 12, isBoss: k === 11 });
+    for (var k = 0; k < 12; k++) enemies.push({ x: 180 + k * 30, y: 230, percent: k * 15, weight: 100, shield: k % 3 === 0 ? { hp: 5 } : null, stun: 0, pathDist: k * 80, def: { boss: k === 11 }, kd: { slowMult: 1 } });
     var log = [];
     var ctx = makeCtx(towers, enemies, log);
     towers.forEach(function (t) {
@@ -125,7 +128,7 @@ test('every tower fires at every upgrade combo in a mock engine', function () {
       ctx.frame = f;
       towers.forEach(function (t) {
         KD.TowerAI.update(t, ctx);
-        t.target = T.pickTarget(t.targeting, ctx.enemiesNear(t.x, t.y, t.def.range));
+        t.target = T.pickTarget(t.targeting, ctx.enemiesNear(t.x, t.y, t.def.range), t, ctx);
         if (f % 60 === 0 && t.target) assert.strictEqual(KD.TowerAI.fire(t, t.target, ctx), true);
       });
       ctx.flush();
@@ -136,10 +139,11 @@ test('every tower fires at every upgrade combo in a mock engine', function () {
     });
     assert(enemies.some(function (e) { return e.pushed > 0; }), 'gale never pushed at ' + [a, b]);
     towers.forEach(function (t) {
-      var calls = [];
-      var g = new Proxy({}, { get: function (o, k) { return k in o ? o[k] : function () { calls.push(k); }; }, set: function (o, k, v) { o[k] = v; return true; } });
-      KD.drawTower(g, t, 10);
-      assert(calls.length > 0);
+      var obj = KD.buildTowerMesh(THREE, t, R);
+      assert(obj && obj.isObject3D && obj.children.length > 2, t.type + ' mesh');
+      for (var fr = 0; fr < 5; fr++) {
+        ['startup', 'active', 'cooldown'].forEach(function (st) { t.state = st; KD.animateTower(obj, t, fr, R); });
+      }
     });
   }
 });

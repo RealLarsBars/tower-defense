@@ -1,8 +1,10 @@
 # Towers, upgrades, targeting and synergies
 
 All of this lives in `src/towers.js` as data plus small pure helpers, and the
-engine hooks (`KD.TOWERS`, `KD.TowerAI`, `KD.drawTower`) that the core engine
-loads. Run `node tests/towers.test.js` to check it.
+engine hooks (`KD.TOWERS`, `KD.TowerAI`, `KD.buildTowerMesh`, `KD.animateTower`)
+that the core engine loads. Each tower has its own cel-shaded toy-robot model
+(Slugger's hammer, Spinner's rotor, Gale's fan and wind cone, Coach's aura ring,
+Trapper's traps on the path) with colored gems on the base for upgrade tiers. Run `node tests/towers.test.js` to check it.
 
 ## How upgrades work
 
@@ -22,7 +24,8 @@ a Jabber to First). The engine's names `percent` and `close` also work.
 ## Roster
 
 10 towers: the 6 from the plan plus Gale, Trapper, Tether and Coach. The
-chapter numbers are a fallback; the story campaign's `unlocks` lists win.
+chapter numbers are a fallback; the story campaign's `unlocks` lists win
+(currently Gale 4-1, Trapper 5-1, Tether 6-1, Coach 7-1).
 
 ### Jabber (`jabber`) · $60 · chapter 1
 
@@ -108,19 +111,15 @@ Placed near each other, these pairs unlock bonuses. The panel lists active ones.
 | Shock & Awe | Zapper + any finisher (Slugger, Spiker) | Finishers +20% damage right after a shield breaks |
 | Locker Room | Coach with 3+ tower types in its aura | Every tower inside +10% damage |
 
-## What the engine needs to support
+## Engine integration
 
-Everything works through `ctx.hit` with the engine's fields, but some effects
-only fully land if the engine reads these:
+The engine on `main` supports everything these towers use: `enemy.kd`
+multipliers (slow, weight, launch boost, no recovery), hit fields
+(`shieldDamage`, `ignoreShield`, `noKb`, `noStale`, `ko`), `ctx.push`,
+`ctx.nearestEdgeAngle`, `arena.pathDirAt/isPit/addPit`, `KD.TowerAI.onKO`, and
+`KD.towers.pickTarget(mode, list, tower, ctx)`. See `ENGINE.md`.
 
-- `enemy.kd.slowMult`: multiply movement speed (Spinner Dizzy, Gale Wall, tar).
-- `enemy.kd.weightMult`: multiply weight in the knockback formula (Tether Ballast).
-- `enemy.kd.noRecover`: Floaters can't drift back while true (Gale Doldrums).
-- `enemy.kd.launchBoost`: extra launch distance fraction (Gale Tailwind).
-- Extra hit fields: `shieldDamage`, `noStale` (skip stale-move decay), `ko` (instant KO).
-- Optional `ctx.push(enemy, dx, dy)` for wind, `arena.pathDirAt(enemy)` for
-  "push back along path", `arena.isPit(x, y)` and `arena.addPit(x, y, r, frames)`
-  for Spiker's Meteor path, and `KD.TowerAI.onKO(enemy, ctx)` on every KO
-  (Coach Crowd Roar).
-- Towers with `hitType: 'none'` (Gale, Coach) never attack; `fire` still
-  returns true for them.
+Upgrades rewrite the tower's own `t.def` copy in place, so the engine's
+`Game.towerStat` (and run mods from `t.mult`) still apply on top. Saved state
+in `t.data` is just `levels`, `aim` and `throwDir`; runtime state (traps,
+buffs, effective stats) is non-enumerable and rebuilt after a load.
