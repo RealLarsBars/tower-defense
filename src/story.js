@@ -73,7 +73,8 @@
       arenaId: s.arena,
       theme: s.theme || s.chapter.theme || null,
       themeColors: D().themes ? D().themes[s.theme || s.chapter.theme] || null : null,
-      waves: s.waves,
+      // Prefer the stage's hand-built wave list from src/waves.js when it is loaded.
+      waves: (KD.WAVES && KD.WAVES.forStage && KD.WAVES.forStage[s.id]) || s.waves,
       endless: !!s.endless,
       enemies: (s.enemies || []).slice(),
       modifiers: (s.modifiers || []).slice(),
@@ -269,12 +270,20 @@
   }
 
   // ---------- non-blocking bark ----------
-  let barkEl = null; let barkTimer = null;
+  let barkEl = null; let barkTimer = null; const barkQueue = [];
   function bark(sceneId) {
     const scene = D().scenes[sceneId];
     if (!scene) return;
     const line = scene.find((l) => !l.bark && (!l.if || save.flags[l.if]) && (!l.ifNot || !save.flags[l.ifNot]));
-    if (!line) return;
+    if (line) queueBark(line);
+  }
+  function queueBark(line) {
+    barkQueue.push(line);
+    if (!barkEl) showNextBark();
+  }
+  function showNextBark() {
+    const line = barkQueue.shift();
+    if (!line) { barkEl = null; return; }
     injectStyle();
     if (barkEl) barkEl.remove();
     clearTimeout(barkTimer);
@@ -285,8 +294,21 @@
     const mine = barkEl;
     barkTimer = setTimeout(() => {
       mine.style.opacity = '0';
-      setTimeout(() => mine.remove(), 450);
+      setTimeout(() => { mine.remove(); showNextBark(); }, 450);
     }, 4500);
+  }
+
+  // Barks for enemies that the wave list debuts, and for mini-bosses.
+  function waveBarks(stage, n) {
+    const list = KD.WAVES && KD.WAVES.forStage && KD.WAVES.forStage[stage.id];
+    const lines = D().enemyBarks || {};
+    if (!list || !list[n - 1]) return;
+    const types = (w) => (w.groups || []).map((g) => g.type);
+    const debut = KD.WAVES.DEBUTS && KD.WAVES.DEBUTS[stage.id];
+    if (debut && lines[debut] && types(list[n - 1]).includes(debut) &&
+        !list.slice(0, n - 1).some((w) => types(w).includes(debut))) queueBark(lines[debut]);
+    const mini = list[n - 1].mini;
+    if (mini && lines[mini]) queueBark(lines[mini]);
   }
 
   // ---------- engine hook ----------
@@ -314,6 +336,7 @@
         return;
       case 'waveStart':
         if (s.barks && s.barks[data.wave]) bark(s.barks[data.wave]);
+        waveBarks(s, data.wave);
         cb();
         return;
       case 'bossSpawn':

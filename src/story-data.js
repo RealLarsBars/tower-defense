@@ -327,6 +327,35 @@
     anchor:     { bg: '#0d0a14', platform: '#4a3b2a', accent: '#d4a373', blast: '#e056fd' },
   };
 
+  // Barks for enemies and mini-bosses that the wave set (KD.WAVES) debuts.
+  // Shown at the start of the first wave that contains that enemy, keyed by enemy id.
+  const enemyBarks = {
+    bit:         { who: 'pip', text: 'Tiny ones! They\'re so small! They\'re coming right at the gate!' },
+    sprinter:    { who: 'tilly', text: 'Sprinters. Fast and light. Jab them once and they fly.' },
+    popper:      { who: 'wren', text: 'Poppers burst when they\'re KO\'d. Don\'t launch them into your own towers.' },
+    splitter:    { who: 'tilly', text: 'Splitters break in two when hit hard. Finish the halves before they reach the gate.' },
+    mole:        { who: 'pip', text: 'That one went under the floor! Where did it go? WHERE DID IT GO?' },
+    ferry:       { who: 'wren', text: 'Ferries carry other Driftborn across the gaps. Knock the ferry and the riders drop.' },
+    mirror:      { who: 'wren', text: 'Prisms bounce your Zapper pellets back. Hit those with something physical.' },
+    mender:      { who: 'tilly', text: 'Menders patch the shields around them. Take the Mender out first.' },
+    anchor:      { who: 'pip', text: 'That one is bolted to the floor! Nobody told it this is a launching game!' },
+    regenerator: { who: 'wren', text: 'Knitters heal their own damage over time. Build it up fast, then launch right away.' },
+    shade:       { who: 'tilly', text: 'Shades fade out between hits. Watch for the shimmer.' },
+    berserker:   { who: 'dace', text: 'Berserkers speed up the more damage they take. Don\'t poke them. Finish them.' },
+    chrome:      { who: 'wren', text: 'Chrome plating. Light hits slide right off. Bring Sluggers.' },
+    jammer:      { who: 'pip', text: 'My jabs feel weird! That little one is jamming the towers near it!' },
+    brute:       { who: 'tilly', text: 'Brutes. Heaviest thing on the ice. Soften it up, then slide it into a hole.' },
+    // mini-bosses
+    hive:        { who: 'announcer', text: 'A HIVE MOTHER! It keeps spitting out Floaters until it goes down!' },
+    warden:      { who: 'tilly', text: 'The Warden shields everything around it. Break that first.' },
+    duelist:     { who: 'dace', text: 'The Duelist dodges the first hit from every tower. Make it dodge, then hit it again.' },
+    rubber:      { who: 'pip', text: 'The Rubber Titan BOUNCES! Everything I hit it with comes back at me!' },
+    ironclad:    { who: 'wren', text: 'Ironclad incoming. Armor everywhere. Build its percent slowly and patiently.' },
+    gale:        { who: 'vane', text: 'Gale and Ember. They fell together, and they fight together. Good luck splitting them up.' },
+    ember:       { who: 'tilly', text: 'Split those two up. Together they cover each other\'s weak spots.' },
+    conductor:   { who: 'wren', text: 'The Conductor speeds up every Driftborn around it. Take it out, and the whole wave slows down.' },
+  };
+
   // Unlocked after 8-3. Optional endless/bonus stage with no story pressure.
   const epilogue = {
     id: 'ep', title: 'Epilogue: Exhibition Season',
@@ -910,5 +939,5 @@
   ];
 
   window.KD = window.KD || {};
-  window.KD.StoryData = { characters, bosses, chapters, epilogue, scenes, defeatGeneric, tips, themes };
+  window.KD.StoryData = { characters, bosses, chapters, epilogue, scenes, defeatGeneric, tips, themes, enemyBarks };
 })();
