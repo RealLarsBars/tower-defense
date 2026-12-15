@@ -37,9 +37,6 @@
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
   footer { padding: 0 32px 40px; color: var(--muted); font-size: 12px; }
 </style>
-<script type="importmap">
-  { "imports": { "three": "https://unpkg.com/three@0.187.0/build/three.module.js" } }
-</script>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -57,11 +54,12 @@
 <div class="mods" id="mods"></div>
 <footer>All characters are original designs built from simple shapes in code.</footer>
 
+<script src="vendor/three.min.js"></script>
 <script src="src/enemies.js"></script>
 <script src="src/waves.js"></script>
 <script src="src/enemy-models.js"></script>
-<script type="module">
-import * as THREE from 'three';
+<script>
+(function () {
 const KD = window.KD;
 
 const TRAIT_LABELS = {
@@ -70,7 +68,7 @@ const TRAIT_LABELS = {
   fade: 'Fades out', burrow: 'Burrows', reflect: 'Reflects shots', cargo: 'Carries passengers',
   volatile: 'Explodes', jamAura: 'Jams towers', metal: 'Takes less %', regen: 'Regenerates',
   leakCost: 'Extra stock cost', spawner: 'Summons', counter: 'Parries', shieldAura: 'Shields allies',
-  hasteAura: 'Hastes allies', blink: 'Teleports', grow: 'Grows heavier',
+  hasteAura: 'Hastes allies', blink: 'Teleports', grow: 'Grows heavier', hover: 'Hovers', undertow: 'Undertow', audit: 'Adapts per striker', frost: 'Frost breath', adapt: 'Goes immune', resetOnce: 'Second wind',
 };
 const chips = (traits) => Object.keys(traits || {}).map((k) => `<span class="chip">${TRAIT_LABELS[k] || k}${k === 'leakCost' ? ' ×' + traits[k] : ''}</span>`).join('');
 const pct = (v, max) => Math.max(6, Math.min(100, (v / max) * 100));
@@ -111,8 +109,10 @@ renderer.setClearColor(0x000000, 0);
 
 for (const c of cards) {
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  // older Three.js (the vendored r149) uses legacy light units
+  const legacy = parseInt(THREE.REVISION, 10) < 155;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, legacy ? 0.55 : 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, legacy ? 0.8 : 2.4);
   sun.position.set(3, 6, 5);
   scene.add(sun);
   const model = KD.buildEnemyModel(THREE, c.id);
@@ -164,6 +164,7 @@ window.__renderFrame = (f) => { frame = f; render(); };
 if (!still) loop(); else render();
 addEventListener('resize', render);
 addEventListener('scroll', render);
+})();
 </script>
 </body>
 </html>
