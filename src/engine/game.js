@@ -46,6 +46,11 @@
   let G = null; // current run state
   Game.state = () => G;
 
+  function shade(a, b) { // average two #rrggbb colors
+    const p = (c) => [1, 3, 5].map((i) => parseInt(String(c).slice(i, i + 2), 16) || 0);
+    const x = p(a), y = p(b);
+    return '#' + x.map((v, i) => Math.round(v * 0.75 + y[i] * 0.25).toString(16).padStart(2, '0')).join('');
+  }
   function num(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
 
   function defaultRunConfig(arenaId, difficultyId, mutatorIds) {
@@ -90,6 +95,19 @@
       groups: (w.groups || []).map((g) => Object.assign({}, g, { count: Math.max(1, Math.round((g.count || 1) * countMult)) })),
     }));
   }
+  // opts.waves may be an array of wave objects or just a wave count
+  function pickWaves(arenaId, w, countMult) {
+    if (Array.isArray(w) && w.length && typeof w[0] === 'object') return loadWavesFrom(w, countMult);
+    let waves = loadWaves(arenaId, countMult);
+    if (typeof w === 'number' && w > 0) {
+      if (waves.length < w) {
+        const extra = KD.WAVES && KD.WAVES.generate ? KD.WAVES.generate(w, KD.mulberry32(w * 977)) : KD.fallbackWaves(w);
+        waves = waves.concat(loadWavesFrom(extra.slice(waves.length, w), countMult));
+      }
+      waves = waves.slice(0, w);
+    }
+    return waves;
+  }
   function loadWaves(arenaId, countMult) {
     const W = KD.WAVES;
     let waves = null;
@@ -120,6 +138,14 @@
     }
 
     const arena = JSON.parse(JSON.stringify(arenaDef));
+    const tc = opts.story && opts.story.themeColors;
+    if (tc) {
+      arena.theme = Object.assign({}, arena.theme, {
+        ground: tc.platform || arena.theme.ground, edge: tc.accent || arena.theme.edge,
+        path: tc.accent ? shade(tc.platform || arena.theme.ground, tc.accent) : arena.theme.path,
+        sky: [tc.bg || arena.theme.sky[0], tc.blast || tc.bg || arena.theme.sky[1]],
+      });
+    }
     arena.blast = { x: -60, y: -60, w: KD.W + 120, h: KD.H + 120 };
     arena.tempPits = [];
     arena.pathDirAt = (e) => { const s = pathSeg(G.path, typeof e === 'number' ? e : e.pathDist); return { x: s.dx, y: s.dy }; };
@@ -133,8 +159,7 @@
       frame: 0, rngSeed: opts.seed || (Date.now() & 0xffffffff),
       towers: [], enemies: [], projectiles: [], particles: [], texts: [],
       coins: cfg.startCoins, stocks: cfg.stocks, maxStocks: cfg.stocks,
-      waves: Array.isArray(opts.waves) && opts.waves.length && typeof opts.waves[0] === 'object'
-        ? loadWavesFrom(opts.waves, cfg.enemy.countMult) : loadWaves(arena.id, cfg.enemy.countMult),
+      waves: pickWaves(arena.id, opts.waves, cfg.enemy.countMult),
       story: opts.story || null, pitKOs: 0, shieldBreaks: 0, wave: 0, phase: 'build', schedule: [], waveMods: [],
       kos: 0, bossKOs: 0, stocksLost: 0, startTime: performance.now(),
       paused: false, blocked: 0, speed: 1, over: false, won: false,
@@ -197,6 +222,7 @@
         e.x += dx; e.y += dy;
         if (!e.airborne && !onGround(e.x, e.y)) landOffStage(e);
       },
+      bossPhase: (phase, e) => { KD.emit('bossPhase', { phase, enemy: e }); storyEvent('bossPhase', { phase, enemy: e }); },
       shake: (n) => { if (KD.settings.shake) G.shake = Math.max(G.shake, n); },
     };
     return ctx;
@@ -498,6 +524,8 @@
     if (!def || !G) return false;
     const r = def.radius || 14;
     if (!onGround(x, y)) return false;
+    const sp = G.path.pts[0];
+    if (dist(x, y, sp[0], sp[1]) < 90) return false; // no camping the spawn gate
     const pd = distToPath(G.path, x, y);
     if (def.onPath ? pd > 10 : pd < 22 + r * 0.3) return false;
     for (const t of G.towers) if (dist(x, y, t.x, t.y) < r + (t.def.radius || 14) + 4) return false;
