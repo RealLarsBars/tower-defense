@@ -72,6 +72,9 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 - Wave clear pays `35 + 8 * wave` (times `mods.waveBonusMult`).
 - **Rush**: once every enemy of the current wave has spawned, N (or the wave button) sends the next wave now. It pays that wave's clear bonus plus `15 + 4 * wave`. `Game.canCallEarly()`, `Game.earlyBonus()`. `waveEnd` carries `rush`.
 - **Rally**: the first stock lost in a wave pays `30 + 8 * wave` coins, so one leak doesn't snowball.
+- **KO streaks**: KOs within 50 frames of each other chain into DOUBLE / TRIPLE / QUAD / MEGA KO with a bonus of `min(10, 2 * n)` coins per KO (`G.streak`, `G.streakText`, `summary.bestStreak`).
+- **Team KO**: an enemy hit by 3+ different kinds of striker pays 50% more coins when KO'd (`e.hitBy`).
+- **Skip quiet stretches** (setting `skipLulls`, on by default): while a wave is on but no enemy is near a striker, the loop runs at 3x and shows ">> fast-forward" (`G.lull`, `Game.isLull()`).
 - **Encore**: story stages without a boss end on a wave with a crowned elite.
 - **Launch preview** (render.js): while placing or with a striker selected, arrows on the path in range show its launch direction. Green means the edge is within 130 px (a KO lane), yellow within 260 px.
 

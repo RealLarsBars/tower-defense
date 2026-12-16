@@ -686,5 +686,34 @@
     if (G.shake) { camera.position.x += (Math.random() - 0.5) * G.shake * 0.3; camera.position.z += (Math.random() - 0.5) * G.shake * 0.3; }
     renderer.render(scene, camera);
     drawOverlay(G, ui || {});
+    try { drawHype(G); } catch (err) { /* cosmetic */ }
   };
+
+  // KO streak callout (pops in with overshoot, wobbles, falls away) and the lull fast-forward tag
+  function drawHype(G) {
+    const g = octx;
+    const t = G.streakText;
+    if (t) {
+      const age = 70 - t.life, inT = Math.min(1, age / 10), outT = Math.max(0, (14 - t.life) / 14);
+      const sc = KD.Anim.ease.outBack(inT) * (1 + 0.08 * Math.min(4, t.n - 2)) * (1 - 0.3 * outT);
+      g.save();
+      g.translate(KD.W / 2, 150 - 20 * outT);
+      g.rotate(Math.sin(age * 0.5) * 0.05 * (1 - inT * 0.6));
+      g.scale(sc * (1 + 0.12 * (1 - inT)), sc * (1 - 0.1 * (1 - inT)));
+      g.globalAlpha = 1 - outT;
+      g.font = '900 34px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif';
+      g.textAlign = 'center'; g.lineJoin = 'round';
+      g.lineWidth = 8; g.strokeStyle = '#1a0b2e'; g.strokeText(t.s, 0, 0);
+      g.fillStyle = t.n >= 4 ? '#ff5d8f' : t.n === 3 ? '#ffb703' : '#ffe066'; g.fillText(t.s, 0, 0);
+      g.restore();
+    }
+    if (G.lull && KD.settings.skipLulls && G.speed < 3) {
+      const a = 0.55 + 0.35 * Math.sin(G.frame * 0.3);
+      g.save(); g.globalAlpha = a;
+      g.font = '900 18px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif'; g.textAlign = 'right';
+      g.lineWidth = 5; g.strokeStyle = '#0b0b14'; g.strokeText('>> fast-forward', KD.W - 14, KD.H - 16);
+      g.fillStyle = '#9bf6ff'; g.fillText('>> fast-forward', KD.W - 14, KD.H - 16);
+      g.restore();
+    }
+  }
 })();
