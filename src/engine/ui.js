@@ -241,7 +241,7 @@
       '<div class="kd-wave">Wave ' + Math.min(G.wave + 1, G.waves.length) + ' / ' + G.waves.length + (w && w.name && !/^Wave \d+$/.test(w.name) ? ' &middot; ' + esc(w.name) : '') + '</div>' +
       (w && w.modifiers && w.modifiers.length ? '<div class="kd-mods">' + w.modifiers.map((m) => '<span>' + esc((KD.WAVE_MODS && KD.WAVE_MODS[m] && KD.WAVE_MODS[m].name) || m) + '</span>').join('') + '</div>' : '') +
       '<div class="kd-row kd-ctrl">' +
-      '<button class="kd-btn kd-go" data-act="wave" ' + (G.phase !== 'build' ? 'disabled' : '') + '>' + (G.phase === 'build' ? 'Start wave <kbd>N</kbd>' : 'Fighting...') + '</button>' +
+      '<button class="kd-btn kd-go" data-act="wave" ' + (G.phase !== 'build' ? 'disabled' : '') + '>' + (G.phase === 'build' ? 'Start wave (N)' : 'Fighting...') + '</button>' +
       '<button class="kd-btn kd-small" data-act="speed">' + G.speed + 'x</button>' +
       '<button class="kd-btn kd-small" data-act="pause" title="Pause (Space)">' + (KD.Glyph ? KD.Glyph('pause') : 'II') + '</button></div></div>';
     html += '<div class="kd-build">' + towers.map((id, i) => {

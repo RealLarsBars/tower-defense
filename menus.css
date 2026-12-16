@@ -420,9 +420,12 @@ body .kd-mods span { background: #00000040; border: 1px solid #ffffff22; color: 
 body #kd-side .kd-ctrl { gap: 4px; }
 body #kd-side .kd-ctrl .kd-btn { margin: 4px 0; }
 body #kd-side .kd-ctrl .kd-go { min-width: 0; }
-body #kd-side .kd-ctrl .kd-go { font-family: var(--kd-body); font-weight: 800; font-size: 15px; white-space: nowrap; padding: 7px 6px; color: #062a26; text-shadow: 0 1px 0 #b9fff4;
+body #kd-side .kd-ctrl .kd-go { font-family: var(--kd-body); font-weight: 800; font-size: 13.5px; white-space: nowrap; padding: 7px 6px; color: #062a26; text-shadow: 0 1px 0 #b9fff4;
   background: var(--kd-grain), linear-gradient(180deg, #a7f3e7, var(--kd-arcane) 50%, #33a596); box-shadow: inset 0 1px 0 #e0fffa, inset 0 -3px 0 #1f7d72, 0 3px 0 var(--kd-ink); }
 body #kd-side .kd-ctrl .kd-go kbd { font: 700 11px var(--kd-body); border: 1.5px solid #1f7d72; border-radius: 3px; padding: 0 4px; margin-left: 2px; vertical-align: 2px; }
+/* "rush the next wave" (balance pass): a brass call instead of the arcane go */
+body #kd-side .kd-ctrl .kd-go.kd-rush { color: var(--kd-sepia); text-shadow: 0 1px 0 #fff3c4; white-space: normal; line-height: 1.1;
+  background: var(--kd-grain), linear-gradient(180deg, var(--kd-gold-hi), var(--kd-gold) 55%, #c48a2c); box-shadow: inset 0 1px 0 #fff6d0, inset 0 -3px 0 #9a6420, 0 3px 0 var(--kd-ink); }
 body #kd-side .kd-ctrl .kd-go[disabled] { opacity: .6; filter: saturate(.3); }
 body #kd-side .kd-ctrl .kd-small { min-width: 32px; padding: 6px 6px; font-family: var(--kd-body); font-weight: 800; }
 body #kd-side .kd-ctrl .kd-small .kdg { --kdg-fill: var(--kd-parch); width: 14px; height: 14px; }
