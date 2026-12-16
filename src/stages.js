@@ -1,7 +1,7 @@
 /* Knockout Defense: stage worlds and interactive stage elements.
  *
  * One arena per story world (ids match StoryData.themes), each with stage
- * elements that react to enemies and towers: boost buoys, tide surges,
+ * elements that react to enemies and towers: boost buoys, rune geysers, warp portals,
  * trapdoors, sifting grates, a turntable, tide pools that conduct Zapper
  * shocks, bounce bulbs, spore puffballs, lightning rods, wind lanes, thin ice,
  * a cargo crane, downdraft vortices, a bell and a swaying anchor.
@@ -34,7 +34,7 @@
   const WORLDS = {
     plaza: {
       name: 'Breakwater Plaza', world: 1,
-      blurb: 'A seaside plaza. Boost buoys and a tide that sweeps the lower lanes.',
+      blurb: 'A seaside plaza on a ley line. Boost buoys, and rune geysers that erupt under the path.',
       plats: [[120, 90, 560, 400], [680, 230, 220, 130]],
       pits: [],
       movers: [],
@@ -45,7 +45,8 @@
         { type: 'booster', x: 380, y: 225, r: 30 },
         { type: 'booster', x: 400, y: 368, r: 30 },
         { type: 'booster', x: 790, y: 345, r: 26 },
-        { type: 'surge', band: [120, 330, 560, 165], dir: [0, 1], every: 840, warn: 150, dur: 45, first: 420 },
+        { type: 'geyser', x: 330, y: 430, r: 34, every: 600, warn: 120, first: 300 },
+        { type: 'geyser', x: 560, y: 225, r: 34, every: 600, warn: 120, first: 600 },
       ],
       freePlayMods: [],
     },
@@ -175,6 +176,9 @@
   // Plain-language tips shown in the side panel and as build-phase callouts.
   const INFO = {
     booster: ['Boost Buoy', 'Launch enemies through it: +60% speed and they stay airborne longer.'],
+    geyser: ['Rune Geyser', 'The rune glows, then erupts: everything standing on it is blasted toward the nearest edge. The higher their %, the farther they fly.'],
+    portal: ['Warp Portals', 'Launch an enemy into the blue portal and it shoots out of the gold one, flung toward the edge.'],
+    starfall: ['Starfall', 'Falling stars hit the path where the rings appear: +15% and a blast to enemies, and towers caught under one are stunned.'],
     surge: ['Tide Surge', 'Every 14s a wave sweeps the lower lanes toward the sea. The higher their %, the farther they wash.'],
     grate: ['Sifting Grate', 'Enemies at 100%+ fall straight through. Bosses need 150%.'],
     trapdoor: ['Trapdoor + Plate', 'Knock an enemy onto the plate (or spike it there) and the linked trapdoor on the path drops open.'],
@@ -279,6 +283,50 @@
         tag(e, 'BUOY');
         ctx.fx('stageBoost', el.x, el.y, { color: '#feca57' });
         say(ctx, 'BOOST!', el.x, el.y - 26, '#feca57');
+      }
+    },
+  };
+
+  // Rune Geyser: a ley-line vent under the path. Glows (warn), then erupts:
+  // enemies on it get launched toward the nearest edge, scaled by their %.
+  EL.geyser = {
+    init(el, ctx) { el.next = el.first || el.every; el.state = 'calm'; el.t = 0; el.kick = ctx.nearestEdgeAngle(el.x, el.y); },
+    update(el, ctx, G) {
+      if (G.phase !== 'wave') { if (el.state === 'calm') el.next = Math.max(el.next, ST.waveFrame + (el.first || el.every)); else el.state = 'calm'; return; }
+      const f = ST.frame;
+      if (el.state === 'calm' && f >= el.next - el.warn) el.state = 'warn';
+      if (el.state === 'warn' && f >= el.next) {
+        el.state = 'erupt'; el.t = 0; ctx.shake(4);
+        ctx.fx('stageBoost', el.x, el.y, { color: '#c77dff' });
+        say(ctx, 'ERUPT!', el.x, el.y - 30, '#e0aaff');
+        for (const e of ctx.enemiesNear(el.x, el.y, el.r)) {
+          const res = ctx.hit(e, { damage: 8, baseKb: 34, kbGrowth: 42, angle: el.kick + (ctx.rng() - 0.5) * 0.3, source: 'stage', noStale: true, ranged: true });
+          if (res) tag(e, 'GEYSER');
+        }
+      }
+      if (el.state === 'erupt' && ++el.t > 40) { el.state = 'calm'; el.next = f + el.every; }
+    },
+  };
+
+  // Warp Portals: a launched enemy that flies into the entry gate comes out of
+  // the exit gate faster, flung toward the nearest edge.
+  EL.portal = {
+    init(el, ctx) { el.kick = ctx.nearestEdgeAngle(el.bx, el.by); el.flashA = 0; el.flashB = 0; },
+    update(el, ctx) {
+      if (el.flashA > 0) el.flashA--;
+      if (el.flashB > 0) el.flashB--;
+      for (const e of ctx.enemies) {
+        if (!launched(e)) continue;
+        if (hyp(e.x - el.ax, e.y - el.ay) > el.r + e.radius * 0.5) continue;
+        if (!ready(e, 'warp' + el.i, 50)) continue;
+        const v = Math.min(26, Math.max(7, speed(e) * 1.4 + 2));
+        e.x = el.bx + Math.cos(el.kick) * 10; e.y = el.by + Math.sin(el.kick) * 10;
+        e.vx = Math.cos(el.kick) * v; e.vy = Math.sin(el.kick) * v;
+        e.hitstun = Math.max(e.hitstun, 26); e.airborne = true; e.recovering = false;
+        el.flashA = 20; el.flashB = 20;
+        tag(e, 'PORTAL');
+        ctx.fx('stageBoost', el.bx, el.by, { color: '#ffd166' });
+        say(ctx, 'WARP!', el.bx, el.by - 28, '#ffd166');
       }
     },
   };
@@ -754,6 +802,26 @@
       return false;
     });
 
+    // Starfall: telegraphed stars crash onto the path.
+    if (ST.starfall && G.phase === 'wave' && f % 260 === 60) {
+      const p = ctx.pointAt((0.1 + 0.8 * ctx.rng()) * ctx.pathLength);
+      ST.stars.push({ x: p.x, y: p.y, t: 0, land: 100, r: 46, a: -Math.PI / 2 + (ctx.rng() - 0.5) * 0.9 });
+    }
+    ST.stars = ST.stars.filter((st) => {
+      if (++st.t < st.land) return true;
+      ctx.fx('stageShatter', st.x, st.y, { color: '#ffe066' });
+      ctx.shake(5);
+      for (const e of ctx.enemiesNear(st.x, st.y, st.r)) {
+        const res = ctx.hit(e, { damage: 15, baseKb: 26, kbGrowth: 30, angle: Math.atan2(e.y - st.y, e.x - st.x), source: 'stage', noStale: true, ranged: true });
+        if (res) tag(e, 'STAR');
+      }
+      for (const t of towersNear(ctx, st.x, st.y, st.r - 6)) { ctx.stunTower(t, 75); say(ctx, 'STUNNED', t.x, t.y - 28, '#ff9f9f'); }
+      ST.craters.push({ x: st.x, y: st.y, life: 90 });
+      say(ctx, 'STARFALL!', st.x, st.y - 24, '#ffe066');
+      return false;
+    });
+    ST.craters = ST.craters.filter((c) => --c.life > 0);
+
     // Lightning: random strikes; nearby rods draw them in.
     if (M.has('lightning') && G.phase === 'wave' && f % (ST.stormFast ? 150 : 300) === (ST.stormFast ? 75 : 150)) {
       let x, y;
@@ -793,7 +861,7 @@
     const mods = story ? (story.modifiers || []) : (def ? def.freePlayMods || [] : []);
     ST = A.stageRt = {
       world: def ? def.world : null, frame: 0, waveFrame: 0, wave: 0,
-      mods: new Set(mods), els: [], clouds: [], panes: [], strikes: [], bolts: [], rings: [],
+      mods: new Set(mods), els: [], clouds: [], panes: [], strikes: [], bolts: [], rings: [], stars: [], craters: [],
       vines: null, stageKOs: 0, showTips: true,
     };
     if (def) {
@@ -905,10 +973,11 @@
 
   const SHIFTS = {
     plaza: [
-      { at: 0.4, name: 'High Tide', desc: 'The sea rises: a second tide now sweeps the top lanes toward the edge.',
-        apply(ctx) { addEl(ctx, { type: 'surge', band: [120, 90, 440, 110], dir: [0, -1], every: 840, warn: 150, dur: 45, first: 240 }); } },
-      { at: 0.75, name: 'Spring Tide', desc: 'Tides come in twice as often.',
-        apply() { byType('surge').forEach((el) => { el.every = Math.round(el.every / 2); el.next = Math.min(el.next, ST.frame + 200); }); } },
+      { at: 0.4, name: 'Portals Open', desc: 'Warp portals tear open: launch enemies into the blue gate and they fly out of the gold one.',
+        prep() { return [{ x: 300, y: 368, r: 26 }, { x: 650, y: 112, r: 26 }]; },
+        apply(ctx, spots) { spots.forEach((p) => clearTowers(ctx, p.x, p.y, 36)); addEl(ctx, { type: 'portal', ax: 300, ay: 368, bx: 650, by: 112, r: 24 }); } },
+      { at: 0.75, name: 'Starfall', desc: 'Stars start falling on the path. Rings show where. They blast enemies, and stun towers they land on.',
+        apply() { ST.starfall = true; } },
     ],
     sieve: [
       { at: 0.4, name: 'Rust Through', desc: 'The grates rust: enemies at 75% already drop through.',

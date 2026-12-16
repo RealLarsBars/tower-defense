@@ -70,7 +70,7 @@ function run(id, mods) {
   return { said, G };
 }
 const expect = {
-  plaza: ['BOOST!', 'SURGE!'],
+  plaza: ['BOOST!', 'ERUPT!'],
   sieve: [],
   tidewheel: [],
   glasshouse: [],
