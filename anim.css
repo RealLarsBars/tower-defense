@@ -50,6 +50,86 @@ body .kds-overlay .kds-box { animation: kdaSlide .4s var(--kd-ease-in-out) both;
 @keyframes kdmBob { 0%, 100% { transform: translateY(0) scale(1.06, .94); } 15% { transform: translateY(-1px) scale(1); } 50% { transform: translateY(-4px) rotate(-6deg) scale(.97, 1.04); } }
 @keyframes kdmPing { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.4, 1.25); } 60% { transform: scale(1.2, 1.32); } }
 
+/* ---------- world skin motion (menus.css) ---------- */
+/* also give the map's slabs, ribbons and slips the springy hover */
+body .kdo-btn, body .kdp-respec, body .kdh-li, body .kde .eb { transition: transform .32s var(--kd-ease-out-back), box-shadow .28s var(--kd-ease-out-back), background .2s var(--kd-ease-in-out), filter .2s var(--kd-ease-in-out); }
+body .kdo-btn:active, body .kdp-respec:active:not([disabled]) { transform: translateY(2px) scale(1.06, .9); transition-duration: .07s; transition-timing-function: var(--kd-ease-in); }
+body .kdh-tab { transition: transform .4s var(--kd-ease-out-back), height .4s var(--kd-ease-out-back), padding .4s var(--kd-ease-out-back), color .2s var(--kd-ease-in-out); }
+/* a ribbon that gets picked swings on its pin and settles (follow-through) */
+body .kdh-tab.on.swing { animation: kdwSwing .9s var(--kd-ease-in-out) both; }
+@keyframes kdwSwing {
+  0%   { transform: rotate(0) scaleY(.82); }
+  22%  { transform: rotate(4deg) scaleY(1.06); }
+  44%  { transform: rotate(-2.6deg) scaleY(.98); }
+  64%  { transform: rotate(1.4deg); }
+  82%  { transform: rotate(-.6deg); }
+  100% { transform: none; }
+}
+/* bookmark dropping onto the chosen plate */
+@keyframes kdwDangle {
+  0%   { transform: scaleY(0); }
+  45%  { transform: scaleY(1.18) rotate(3deg); }
+  65%  { transform: scaleY(.94) rotate(-2deg); }
+  82%  { transform: scaleY(1.02) rotate(.8deg); }
+  100% { transform: none; }
+}
+/* ink tick: anticipation (shrinks), then a fast stroke with overshoot */
+@keyframes kdwInk { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.18, 1.1); opacity: 1; } 100% { transform: none; } }
+/* portrait nod on hover: anticipation down, up, settle */
+@keyframes kdwNod {
+  0% { transform: none; } 18% { transform: translateY(2px) scale(1.04, .94); } 48% { transform: translateY(-6px) scale(.97, 1.05) rotate(-4deg); }
+  72% { transform: translateY(1px) rotate(2deg); } 100% { transform: none; }
+}
+/* the gear bank ticks round like a ratchet: ease in, overshoot, settle, hold */
+@keyframes kdwRatchet {
+  0%, 60% { transform: rotate(0); } 66% { transform: rotate(-8deg); } 78% { transform: rotate(52deg); } 86% { transform: rotate(42deg); } 92%, 100% { transform: rotate(45deg); }
+}
+/* affordable perk: a slow breath that lifts and settles, with a hint of stretch */
+@keyframes kdwBeckon {
+  0%, 100% { transform: none; filter: drop-shadow(0 3px 0 #3b261655) drop-shadow(0 0 0 var(--c1)); }
+  45% { transform: translateY(-4px) scale(.98, 1.03); filter: drop-shadow(0 3px 0 #3b261655) drop-shadow(0 0 10px var(--c1)); }
+  60% { transform: translateY(-3px) scale(1.01, .99); }
+}
+/* run summary: the scroll unrolls (stretch), overshoots and settles, contents follow */
+@keyframes kdwUnroll {
+  0%   { transform: scale(.94, .04); opacity: 0; }
+  12%  { opacity: 1; }
+  55%  { transform: scale(1.01, 1.05); }
+  72%  { transform: scale(1, .98); }
+  86%  { transform: scale(1, 1.01); }
+  100% { transform: none; }
+}
+body .kds .kds-box:not(.narr) { animation: none; }
+body .kds-roll { animation: kdwUnroll .7s var(--kd-ease-in-out) both; transform-origin: 50% 50%; }
+body .kds .kds-box > * { animation: kdaRise .45s var(--kd-ease-in-out) both; }
+body .kds .kds-box > *:nth-child(1) { animation-delay: .32s; }
+body .kds .kds-box > *:nth-child(2) { animation-delay: .38s; }
+body .kds .kds-box > *:nth-child(3) { animation-delay: .44s; }
+body .kds .kds-box > *:nth-child(4) { animation-delay: .50s; }
+body .kds .kds-box > *:nth-child(5) { animation-delay: .54s; }
+body .kds .kds-box > *:nth-child(6) { animation-delay: .58s; }
+body .kds .kds-box > *:nth-child(7) { animation-delay: .62s; }
+body .kds .kds-box > *:nth-child(n+8) { animation-delay: .68s; }
+/* a star seal stamped onto the scroll: anticipation up, hit with squash, bounce, settle */
+@keyframes kdwStamp {
+  0%   { transform: translateY(-30px) scale(1.6); opacity: 0; }
+  40%  { transform: translateY(-6px) scale(1.25); opacity: 1; }
+  58%  { transform: translateY(0) scale(1.22, .78); }
+  74%  { transform: scale(.94, 1.08); }
+  88%  { transform: scale(1.02, .98); }
+  100% { transform: none; }
+}
+/* lantern flames for stocks: uneven flicker with squash and stretch, eased */
+@keyframes kdwFlicker {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(.92, 1.1) rotate(-3deg); }
+  55% { transform: scale(1.05, .94) rotate(2deg); }
+  75% { transform: scale(.97, 1.05) rotate(-1deg); }
+}
+/* the map's stage note drops in like a pinned page */
+body .kdo-card { animation: kdwPin .6s var(--kd-ease-in-out) both; transform-origin: 30px 0; }
+@keyframes kdwPin { 0% { transform: translateY(-16px) rotate(-5deg); opacity: 0; } 50% { transform: translateY(2px) rotate(1deg); opacity: 1; } 75% { transform: rotate(-1.4deg); } 100% { transform: rotate(-.8deg); } }
+
 @media (prefers-reduced-motion: reduce) {
   body *, body *::before, body *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

@@ -1,5 +1,5 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #07070d; overflow: hidden; font-family: "Trebuchet MS", system-ui, sans-serif; color: #eef; }
+html, body { margin: 0; height: 100%; background: #07070d; overflow: hidden; font-family: "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif; color: #eef; }
 #kd-root { position: absolute; left: 50%; top: 50%; width: 1180px; height: 600px; transform-origin: center; display: flex; }
 #kd-stage { position: relative; width: 960px; height: 600px; overflow: hidden; }
 .kd-canvas { position: absolute; inset: 0; width: 960px !important; height: 600px !important; display: block; }

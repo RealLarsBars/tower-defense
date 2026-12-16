@@ -33,7 +33,7 @@
     dace:   { name: 'Dace Corvo', title: 'Rival Keeper', color: '#ee5253', initials: 'DC' },
     wren:   { name: 'Wren Oduya', title: 'Ringworks engineer', color: '#1dd1a1', initials: 'WO' },
     vane:   { name: 'Marrow Vane', title: 'The champion who fell', color: '#8e44ad', initials: 'MV' },
-    announcer: { name: 'Announcer', title: 'Ringworks broadcast', color: '#feca57', initials: '📣' },
+    announcer: { name: 'Announcer', title: 'Ringworks broadcast', color: '#feca57', initials: 'A' },
   };
 
   // Bosses: the engine can build these from the base "boss" enemy and the
