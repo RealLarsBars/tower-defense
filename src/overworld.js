@@ -628,7 +628,7 @@
       ui.pop.innerHTML = '<h3>Settings</h3>' + (KD.UI && KD.UI.settingsHtml ? KD.UI.settingsHtml() : '') +
         (KD.StoryData.scenes.ow_intro ? '<button class="kd-btn kd-small" data-act="replay">Replay the map intro</button>' : '') +
         '<div class="keys">In a stage: Space/P pause &middot; N next wave &middot; F speed &middot; 1-9 build &middot; X sell &middot; Esc cancel<br>' +
-        'Anywhere: B boss key (hides the game). The game pauses itself when you switch tabs.</div>';
+        'Anywhere: B boss key (hides the game). Switching tabs hides it too.</div>';
     }
     ui.pop.classList.toggle('on', show);
   }
