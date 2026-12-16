@@ -73,9 +73,14 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 - **Rush**: once every enemy of the current wave has spawned, N (or the wave button) sends the next wave now. It pays that wave's clear bonus plus `15 + 4 * wave`. `Game.canCallEarly()`, `Game.earlyBonus()`. `waveEnd` carries `rush`.
 - **Rally**: the first stock lost in a wave pays `30 + 8 * wave` coins, so one leak doesn't snowball.
 - **Encore**: story stages without a boss end on a wave with a crowned elite.
+- **Boons** (`src/boons.js`, `KD.Boons`): about once per three waves (at most five per run, never after the last wave; `KD.Boons.schedule(n)`), the wave clear opens a pick of one card out of three. Cards are upgrades (teal), coin (gold) or Pacts (red: strong with a price). The sim is blocked (`G.blocked`) while `G.boonOffer` is up; 1-3 or a click picks; `KD.Boons.choose(id)`. Picks live on `G.boons`, ride in snapshots and are re-applied by `KD.Boons.restore`.
+- **Quick Break**: free play with `opts.quick` plays 6 waves sampled from the 20-wave list (1, 3, 5 boss, 7, 9, 10 boss) with +120 start coins (`Game.QUICK`). Quick runs earn no stars; `Progress` keeps their wins and best time under `save.quick`.
+- **Stall guards**: an enemy stunned for 180 unbroken frames breaks free and ignores stuns for 90; one blown around on the ground by pushes (Gale) for 300 frames digs in and ignores pushes for 150. Pushes into a pit still KO.
+- **Game feel**: launches over 60 knockback kick the camera in the launch direction (spring back with overshoot, render.js); over 150 they add 2-4 steps of global hit-stop (`G.hitStop`), boss KOs 26. Both follow the Screen shake setting.
+- **Sound** (`src/audio.js`, `KD.Audio`): synthesized Web Audio effects, off by default. Speaker button in the side panel or M toggles it. `KD.Audio.hush(true)` cuts everything at once; the boss key, pause and a hidden tab call it.
 - **Launch preview** (render.js): while placing or with a striker selected, arrows on the path in range show its launch direction. Green means the edge is within 130 px (a KO lane), yellow within 260 px.
 
 ## Controls
 
-Space or P pause, B boss key, N next wave (or rush it once the current wave has fully spawned), F speed (1x/2x/3x), 1-9 pick a striker, Esc cancel, X sell,
+Space or P pause, B boss key, M sound on/off, N next wave (or rush it once the current wave has fully spawned), F speed (1x/2x/3x), 1-9 pick a striker, Esc cancel, X sell,
 right-click cancels. The game pauses itself when the tab is hidden or loses focus.

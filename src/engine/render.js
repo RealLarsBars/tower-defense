@@ -642,6 +642,7 @@
   };
 
   // ---------- main draw ----------
+  const camKick = { x: { x: 0, v: 0 }, z: { x: 0, v: 0 } };
   R.draw = function (G, ui) {
     if (!renderer) return;
     if (!G) { renderer.render(scene, camera); octx.clearRect(0, 0, KD.W, KD.H); return; }
@@ -684,6 +685,15 @@
     camera.up.set(0, 1, 0);
     if (KD.StageRender && KD.StageRender.camera) { try { KD.StageRender.camera(G, camera); } catch (err) { /* cosmetic */ } }
     if (G.shake) { camera.position.x += (Math.random() - 0.5) * G.shake * 0.3; camera.position.z += (Math.random() - 0.5) * G.shake * 0.3; }
+    // camera kick: big hits shove the camera the way the enemy flies, and a
+    // punchy spring brings it back with a little overshoot (follow-through)
+    if (KD.Anim) {
+      const A = KD.Anim, ck = camKick;
+      if (G.camKick) { A.kick(ck.x, G.camKick.x * 0.55); A.kick(ck.z, G.camKick.y * 0.55); G.camKick = null; }
+      const dt = G.hitStop > 0 ? 0.25 : 1; // hit-stop slows the recoil too, so the freeze reads
+      camera.position.x += A.step(ck.x, 0, dt, 0.22, 0.42);
+      camera.position.z += A.step(ck.z, 0, dt, 0.22, 0.42);
+    }
     renderer.render(scene, camera);
     drawOverlay(G, ui || {});
   };

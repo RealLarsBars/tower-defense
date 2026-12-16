@@ -169,6 +169,7 @@
       arena: P.getSetting('lastArena', 'flat'),
       diff: P.getSetting('lastDifficulty', 'standard'),
       muts: (P.getSetting('lastMutators', []) || []).filter(function (id) { return P.isUnlocked('mutator', id); }),
+      quick: !!P.getSetting('lastQuick', false),
       tab: opts.tab || 'play'
     };
     if (!P.isUnlocked('arena', sel.arena)) sel.arena = 'flat';
@@ -270,6 +271,18 @@
         el.appendChild(grid);
       });
 
+      // Run length: the full 20-wave run, or a 6-wave Quick Break for a short break
+      el.appendChild(h('h3', { text: 'Run length' }));
+      var lens = h('div', { class: 'kdh-pills' });
+      [{ q: false, name: 'Full run', glyph: 'scroll', blurb: '20 waves, four bosses. Earns stars. About 15 to 20 minutes.' },
+       { q: true, name: 'Quick Break', glyph: 'cup', blurb: '6 waves with a boss finale and extra starting coins. About 5 minutes.' }].forEach(function (o) {
+        lens.appendChild(h('button', { class: 'kdh-pill' + (sel.quick === o.q ? ' sel' : ''), onclick: function () { sel.quick = o.q; render(); } }, [
+          h('div', { class: 'nm' }, [gls(o.glyph), ' ' + o.name]),
+          h('div', { class: 'sm', text: o.blurb })
+        ]));
+      });
+      el.appendChild(lens);
+
       el.appendChild(h('h3', { text: 'Difficulty' }));
       var pills = h('div', { class: 'kdh-pills' });
       P.DIFFICULTIES.forEach(function (d) {
@@ -313,7 +326,7 @@
       // bottom bar
       var cfg = P.getRunConfig(sel.arena, sel.diff, sel.muts);
       var arena = P.ARENAS.filter(function (a) { return a.id === sel.arena; })[0];
-      bar.appendChild(h('div', { class: 'info', html: '<b>' + arena.name + '</b> · ' + cfg.stocks + ' stocks · rewards <b>×' +
+      bar.appendChild(h('div', { class: 'info', html: '<b>' + arena.name + '</b> · ' + (sel.quick ? 'Quick Break · ' : '') + cfg.stocks + ' stocks · rewards <b>×' +
         cfg.rewardMult.toFixed(2) + '</b>' }));
       var saved = P.loadRunState();
       var savedArena = saved && P.ARENAS.filter(function (a) { return a.id === saved.arenaId; })[0];
@@ -333,16 +346,17 @@
           text: 'Continue run', onclick: function () {
             closeHub();
             if (opts.onResume) opts.onResume(saved);
-            else if (opts.onPlay) opts.onPlay(saved.arenaId, saved.difficultyId, saved.mutatorIds || []);
+            else if (opts.onPlay) opts.onPlay(saved.arenaId, saved.difficultyId, saved.mutatorIds || [], { quick: !!saved.quick });
           } }));
       }
       bar.appendChild(h('button', { class: 'kdh-btn', text: saved ? 'New run' : 'Start run', onclick: function () {
         P.setSetting('lastArena', sel.arena);
         P.setSetting('lastDifficulty', sel.diff);
         P.setSetting('lastMutators', sel.muts.slice());
+        P.setSetting('lastQuick', sel.quick);
         P.clearRunState();
         closeHub();
-        if (opts.onPlay) opts.onPlay(sel.arena, sel.diff, sel.muts.slice());
+        if (opts.onPlay) opts.onPlay(sel.arena, sel.diff, sel.muts.slice(), { quick: sel.quick });
       } }));
     }
 
@@ -445,7 +459,7 @@
         var d = P.DIFFICULTIES.filter(function (x) { return x.id === r.difficultyId; })[0];
         list.appendChild(h('div', { class: 'kdh-li ' + (r.won ? 'done' : 'todo') }, [
           h('div', {}, [
-            h('div', { class: 'nm', text: (r.won ? 'Won ' : 'Lost on wave ' + (r.wavesCleared + 1) + ' ') + '· ' + (a ? a.name : r.arenaId) + ' · ' + (d ? d.name : '') }),
+            h('div', { class: 'nm', text: (r.won ? 'Won ' : 'Lost on wave ' + (r.wavesCleared + 1) + ' ') + '· ' + (a ? a.name : r.arenaId) + ' · ' + (d ? d.name : '') + (r.quick ? ' · Quick Break' : '') }),
             h('div', { class: 'sm', text: new Date(r.at).toLocaleString() + (r.mutatorIds.length ? ' · ' + r.mutatorIds.length + ' mutator(s)' : '') + ' · ' + r.kos + ' KOs' })
           ]),
           h('div', { class: 'rt' }, [r.won ? starsEl(r.stars) : null, gls('gear', String(r.gears))])

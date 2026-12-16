@@ -379,26 +379,14 @@
   const scenes = {
     // ---------------- Overworld (first time the map opens) ----------------
     ow_intro: [
-      { narrate: 'The Ringworks: eight arenas floating over the Underdraft, strung together by old cable bridges.' },
-      { who: 'tilly', text: 'That\'s the whole circuit, rookie. Eight worlds, and every one of them has been dark for ten years.' },
-      { who: 'pip', text: 'And now they\'re lit up again! And full of Driftborn! Which is bad! But also exciting!' },
-      { who: 'tilly', text: 'We start at Breakwater Plaza. Hold a stage and the next bridge lights up. Walk over, fight, repeat.' },
-      { who: 'tilly', text: 'Free play and your perks are on the board to the right if you want to train. Now get moving.' },
+      { who: 'tilly', text: 'Eight floating arenas, rookie. Hold a stage and the next bridge lights up. Free play and perks are on the board to the right.' },
     ],
 
     // ---------------- World 1 ----------------
     w1s1_intro: [
-      { narrate: 'Ten years ago the Ringworks League shut down. Its floating arenas went dark, tethered over the Underdraft, the endless fall beneath the world.' },
-      { narrate: 'Tonight the lights come back on.' },
-      { who: 'announcer', text: 'LADIES, GENTS AND BOTS, WELCOME BACK TO BREAKWATER PLAZA!' },
-      { who: 'tilly', text: 'Hear that crowd, rookie? Ten years and they still showed up.' },
-      { who: 'pip', text: 'Hello! I am Pip! I jab! I have been in a box for ten years! Is it Tuesday?' },
-      { who: 'tilly', text: 'Ignore him. Here is the job. Things walk the path, you hit them. Every hit raises their damage. Higher damage, farther they fly.' },
-      { who: 'tilly', text: 'Knock them past the blast line and they are out. Let them reach your gate and you lose a stock. Lose four and we go home.' },
-      { who: 'keeper', text: 'And what exactly is walking the path? I thought this was an exhibition.' },
-      { who: 'tilly', text: '...It was supposed to be.' },
-      { who: 'announcer', text: 'Uh, folks, we appear to have some uninvited guests climbing up from the Drop.' },
-      { who: 'tilly', text: 'Driftborn. Haven\'t seen those since the night the league closed. Get your strikers down. Jabbers build damage, Sluggers send them off.' },
+      { narrate: 'The Ringworks League is back after ten years. So are the Driftborn, climbing up from the Drop.' },
+      { who: 'tilly', text: 'Hit them to raise their %, then launch them past the blast line. Jabbers build %, Sluggers send them flying.' },
+      { who: 'tilly', text: 'Let one reach the gate and you lose a stock. Lose four and we go home.' },
     ],
     w1s1_w2: [{ bark: true }, { who: 'pip', text: 'Jab jab jab! Look at that percent go!' }],
     w1s1_w4: [{ bark: true }, { who: 'tilly', text: 'Last wave. Let them pile up in front of a Slugger, then swing.' }],
