@@ -35,12 +35,11 @@
   };
 
   // ---------- screens ----------
-  // The game opens on the story overworld (src/overworld.js). Free play, perks,
-  // records and save codes live in the hub (src/hub.js), reached from the map.
-  // After a run you go back to where you came from: story runs to the map,
-  // free-play runs to the hub.
-  let lastMode = 'map';
-  const hasMap = () => !!(KD.Overworld && KD.Story && KD.StoryData);
+  // The game opens on the Keeper's Route (src/run-ui.js): roguelike runs are
+  // the game. Free play, perks, records and save codes live in the Ledger
+  // (src/hub.js), one click away. After a free-play run you go back there.
+  let lastMode = 'runs';
+  const hasRuns = () => !!(KD.Run && KD.RunUI);
   const hasHub = () => !!(window.Progress && Progress.openHub);
 
   UI.title = function (mode) {
@@ -49,40 +48,29 @@
     hideOverlay();
     mode = mode || lastMode;
     if (mode === 'hub' && UI.openHub('play')) return;
-    if (UI.openMap()) return;
+    if (UI.openRuns()) return;
     if (UI.openHub('play')) return;
     legacyTitle();
   };
 
-  UI.openMap = function () {
-    if (!hasMap()) return false;
+  UI.openRuns = function () {
+    if (!hasRuns()) return false;
     if (hasHub() && Progress.closeHub) Progress.closeHub();
-    lastMode = 'map';
-    return KD.Overworld.open({
-      onPlayStage: UI.playStage,
-      onFreePlay: () => UI.openHub('play'),
-      onHub: (tab) => UI.openHub(tab),
-    });
+    lastMode = 'runs';
+    KD.RunUI.open({ onHub: (tab) => UI.openHub(tab) });
+    return true;
   };
 
   UI.openHub = function (tab) {
     if (!hasHub()) return false;
-    if (KD.Overworld) KD.Overworld.close();
-    const back = hasMap() ? () => { Progress.closeHub(); UI.title('map'); } : null;
+    if (KD.RunUI) KD.RunUI.close();
+    const back = hasRuns() ? () => { Progress.closeHub(); UI.title('runs'); } : null;
     Progress.openHub(document.body, {
       tab: tab || 'play',
       onBack: back,
-      onCampaign: back || undefined,
       onPlay: (arenaId, difficultyId, mutatorIds, extra) => UI.startRun(arenaId, difficultyId, mutatorIds, { quick: !!(extra && extra.quick) }),
     });
     return true;
-  };
-
-  UI.playStage = function (stageId) {
-    KD.Story.selectStage(stageId);
-    const cfg = KD.Story.stageConfig(stageId);
-    if (!cfg) return;
-    UI.startRun(cfg.arenaId, cfg.difficultyId || 'normal', cfg.mutatorIds || [], { story: cfg, waves: cfg.waves });
   };
 
   // Old title card, only used when neither the map nor the hub is loaded.
@@ -91,7 +79,6 @@
     showOverlay(
       '<div class="kd-panel kd-title"><h1>KNOCKOUT<br><span>DEFENSE</span></h1>' +
       '<p class="kd-sub">Build their damage %. Launch them off the stage.</p>' +
-      (KD.Story && KD.Story.openCampaign ? '<button class="kd-btn kd-big" data-act="campaign">Campaign</button>' : '') +
       '<div class="kd-label">Free play</div>' +
       arenas.map((a) => '<button class="kd-btn" data-arena="' + a.id + '">' + esc(a.name) + '</button>').join('') +
       settingsHtml() +
@@ -101,7 +88,6 @@
           const b = ev.target.closest('button');
           if (!b) return;
           if (b.dataset.arena) { hideOverlay(); UI.startRun(b.dataset.arena, 'normal', []); }
-          if (b.dataset.act === 'campaign') { hideOverlay(); KD.Story.openCampaign((cfg) => UI.startRun(cfg.arenaId, cfg.difficultyId || 'normal', cfg.mutatorIds || [], { story: cfg, waves: cfg.waves })); }
           settingsClick(b);
         });
       }
@@ -127,16 +113,13 @@
 
   UI.startRun = function (arenaId, difficultyId, mutatorIds, opts) {
     hideOverlay();
-    if (KD.Overworld) KD.Overworld.close();
+    if (KD.RunUI) KD.RunUI.close();
     const o = Object.assign({}, opts || {});
-    const stageId = (o.story && o.story.stageId) || null;
-    // Story hooks follow the stage being played; free play has none.
-    if (KD.Story && KD.Story.selectStage) KD.Story.selectStage(stageId);
-    lastMode = stageId || !hasHub() ? 'map' : 'hub';
-    if (!o.resume && window.Progress && Progress.loadRunState) {
+    lastMode = o.run || !hasHub() ? 'runs' : 'hub';
+    if (!o.resume && !o.run && window.Progress && Progress.loadRunState) {
       try {
         const s = Progress.loadRunState();
-        if (s && s.v === 1 && (stageId ? s.stageId === stageId : !s.stageId && s.arenaId === arenaId && s.difficultyId === difficultyId && !!s.quick === !!o.quick)) o.resume = s;
+        if (s && s.v === 1 && !s.run && !s.stageId && s.arenaId === arenaId && s.difficultyId === difficultyId && !!s.quick === !!o.quick) o.resume = s;
       } catch (e) { /* ignore */ }
     }
     Game.start(arenaId, difficultyId, mutatorIds, o);
@@ -146,6 +129,7 @@
 
   UI.onRunEnd = function (G, summary) {
     const finish = () => {
+      if (G.run && KD.RunUI) { KD.RunUI.fightOver(G, summary); return; }
       if (window.Progress && Progress.recordRun && Progress.showRunSummary) {
         let res = null;
         try { res = Progress.recordRun(summary); } catch (e) { console.error(e); }
@@ -171,9 +155,7 @@
 
   // Same stage again (keeps story stages story stages).
   function runOpts(G) {
-    if (!G.story) return { quick: !!G.quick };
-    const cfg = KD.Story && KD.Story.stageConfig ? KD.Story.stageConfig(G.story.stageId) || G.story : G.story;
-    return { story: cfg, waves: cfg.waves };
+    return { quick: !!G.quick };
   }
 
   // ---------- overlay helpers ----------
@@ -194,10 +176,10 @@
     if (KD.Audio) KD.Audio.hush(G.paused || document.hidden);
     if (G.paused) {
       showOverlay('<div class="kd-panel kd-pause"><h2>Paused</h2>' +
-        '<p class="kd-sub">' + esc((G.story && G.story.title) || (KD.ARENAS[G.arenaId] && KD.ARENAS[G.arenaId].name) || '') + ' &middot; wave ' + Math.min(G.wave + 1, G.waves.length) + ' of ' + G.waves.length + '</p>' +
+        '<p class="kd-sub">' + esc((G.run && G.run.title) || (KD.ARENAS[G.arenaId] && KD.ARENAS[G.arenaId].name) || '') + ' &middot; wave ' + Math.min(G.wave + 1, G.waves.length) + ' of ' + G.waves.length + '</p>' +
         '<button class="kd-btn kd-big" data-act="resume">Resume</button>' +
-        '<button class="kd-btn" data-act="restart">Restart stage</button>' +
-        '<button class="kd-btn" data-act="quit">' + (G.story && hasMap() ? 'Back to the map' : 'Quit to menu') + '</button>' + settingsHtml() + '</div>',
+        (G.run ? '' : '<button class="kd-btn" data-act="restart">Restart stage</button>') +
+        '<button class="kd-btn" data-act="quit" title="' + (G.run ? 'The run is saved at the last wave you cleared' : '') + '">' + (G.run ? 'Save and leave' : 'Quit to menu') + '</button>' + settingsHtml() + '</div>',
       (el) => el.addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
         if (b.dataset.act === 'resume') UI.pause(false);
@@ -236,7 +218,7 @@
     const G = Game.state();
     if (!G || G.over) return;
     const sel = G.selected;
-    const key = [KD.settings.sound, (G.boons || []).length, G.coins, G.stocks, G.wave, G.phase, Game.canCallEarly(), G.speed, G.placing, sel && sel.id, sel && sel.level, sel && sel.targeting, sel && sel.def && sel.def.name, sel && JSON.stringify(sel.data)].join('|');
+    const key = [G.deck ? G.deck.hand.join(',') + '/' + G.deck.draw.length : '', G.placingCard, KD.settings.sound, (G.boons || []).length, G.coins, G.stocks, G.wave, G.phase, Game.canCallEarly(), G.speed, G.placing, sel && sel.id, sel && sel.level, sel && sel.targeting, sel && sel.def && sel.def.name, sel && JSON.stringify(sel.data)].join('|');
     if (!force && key === lastSideKey) return;
     lastSideKey = key;
     const w = G.waves[G.wave];
@@ -253,8 +235,10 @@
       '<button class="kd-btn kd-small" data-act="pause" title="Pause (Space)">' + (KD.Glyph ? KD.Glyph('pause') : 'II') + '</button>' +
       '<button class="kd-btn kd-small kd-snd' + (KD.settings.sound ? ' on' : '') + '" data-act="sound" title="Sound ' + (KD.settings.sound ? 'on' : 'off') + ' (M)">' +
       (KD.Glyph ? KD.Glyph(KD.settings.sound ? 'speaker' : 'speakerOff') : (KD.settings.sound ? '♪' : '×')) + '</button></div>' +
-      (KD.Boons && KD.Boons.sideHtml ? KD.Boons.sideHtml(G) : '') + '</div>';
-    html += '<div class="kd-build">' + towers.map((id, i) => {
+      (KD.Boons && KD.Boons.sideHtml ? KD.Boons.sideHtml(G) : '') +
+      (G.run && KD.RunUI && KD.RunUI.sideHtml ? KD.RunUI.sideHtml(G) : '') + '</div>';
+    if (G.run && G.deck && KD.RunUI && KD.RunUI.handHtml) html += KD.RunUI.handHtml(G);
+    else html += '<div class="kd-build">' + towers.map((id, i) => {
       const d = KD.TOWERS[id], cost = Game.towerCost(id);
       return '<button class="kd-tower' + (G.placing === id ? ' on' : '') + (G.coins < cost ? ' poor' : '') + '" data-build="' + id + '" title="' + esc(d.desc || '') + '">' +
         '<i style="background:' + esc(d.color || '#999') + '"></i><b>' + esc(d.name || id) + '</b><span>' + cost + '</span><kbd>' + (i < 9 ? i + 1 : '') + '</kbd></button>';
@@ -266,6 +250,11 @@
 
   // Stocks are the Keeper's lantern flames: lit ones left, snuffed ones lost.
   function stocksHtml(G) {
+    if (G.run) {
+      const pct = Math.max(0, Math.min(100, (G.stocks / Math.max(1, G.maxStocks)) * 100));
+      return '<span class="kd-hpbar' + (pct <= 30 ? ' low' : '') + '" title="Health for the whole run">' + (KD.Glyph ? KD.Glyph('flame') : '') +
+        '<span><i style="width:' + pct.toFixed(1) + '%"></i></span><b>' + Math.max(0, G.stocks) + '</b></span>';
+    }
     const on = Math.max(0, G.stocks), off = Math.max(0, G.maxStocks - G.stocks);
     if (!KD.Glyph) return '<span class="kd-stocks">' + '&#9679;'.repeat(on) + '<i>' + '&#9675;'.repeat(off) + '</i></span>';
     return '<span class="kd-stocks g" title="Stocks: ' + on + ' left">' + KD.Glyph('flame').repeat(on) + '<i>' + KD.Glyph('flameOut').repeat(off) + '</i></span>';
@@ -302,7 +291,8 @@
     if (!G || G.over) return;
     const b = ev.target.closest('button');
     if (!b) return;
-    if (b.dataset.build) { G.placing = G.placing === b.dataset.build ? null : b.dataset.build; G.selected = null; }
+    if (b.dataset.card && G.run && KD.Run) KD.Run.selectCard(G, +b.dataset.card);
+    else if (b.dataset.build) { G.placing = G.placing === b.dataset.build ? null : b.dataset.build; G.selected = null; }
     else if (b.dataset.act === 'wave') Game.startWave();
     else if (b.dataset.act === 'speed') G.speed = G.speed >= 3 ? 1 : G.speed + 1;
     else if (b.dataset.act === 'pause') UI.pause(true);
@@ -331,13 +321,15 @@
     const c = KD.Render.canvas();
     c.addEventListener('mousemove', (ev) => { mouse = toSim(ev); });
     c.addEventListener('mouseleave', () => { mouse = null; });
-    c.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const G = Game.state(); if (G) { G.placing = null; G.selected = null; } });
+    c.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const G = Game.state(); if (G) { G.placing = null; G.placingCard = null; G.selected = null; } });
     c.addEventListener('click', (ev) => {
       const G = Game.state();
       if (!G || G.over) return;
       const p = toSim(ev);
       if (!p) return;
-      if (G.placing) {
+      if (G.run && G.placingCard && KD.Run) {
+        KD.Run.playCard(G, p.x, p.y);
+      } else if (G.placing) {
         const t = Game.place(G.placing, p.x, p.y);
         if (t && !ev.shiftKey) G.placing = null;
       } else {
@@ -361,8 +353,9 @@
       if (G.paused) { if (k === 'escape') UI.pause(false); return; }
       if (k === 'n' || k === 'enter') Game.startWave();
       else if (k === 'f') G.speed = G.speed >= 3 ? 1 : G.speed + 1;
-      else if (k === 'escape') { G.placing = null; G.selected = null; }
+      else if (k === 'escape') { G.placing = null; G.placingCard = null; G.selected = null; }
       else if (k === 'x' && G.selected) Game.sell(G.selected);
+      else if (/^[1-9]$/.test(k) && G.run && G.deck && KD.Run) { const u = G.deck.hand[+k - 1]; if (u) KD.Run.selectCard(G, u); }
       else if (/^[1-9]$/.test(k)) { const id = towerList(G)[+k - 1]; if (id) { G.placing = G.placing === id ? null : id; G.selected = null; } }
       else return;
       renderSide(true);

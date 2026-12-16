@@ -19,6 +19,9 @@ Keep new UI inside this kit so it doesn't drift back to generic web styling.
   (`--kd-paper`, `--kd-stone-bg`, `--kd-leather-bg`, `--kd-sepia`, `--kd-gold`,
   `--kd-seal`, fonts `--kd-display` / `--kd-caps` / `--kd-body`). Feature files
   keep injecting their layout CSS; `body .x` selectors here win.
+- `runs.css`: the run screens (front page, route map, satchel, drafts, peddler,
+  curio, hearth, victory and end scrolls, Almanac, hand of cards). Same
+  materials and motion rules as below.
 - `anim.css`: all UI motion. Every animation eases and uses follow-through,
   squash and stretch or overlap. No linear loops.
 - `src/glyphs.js`: `KD.Glyph(name)` returns a hand-inked SVG (lock, gear, star,

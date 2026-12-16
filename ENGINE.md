@@ -10,7 +10,7 @@ folder.
 
 1. `src/engine/core.js`: namespace, event bus, math, knockback formula, arenas, fallback content
 2. `vendor/three.min.js`: Three.js r149 (MIT, see `vendor/THREE-LICENSE`)
-3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`, `src/stages.js`, `src/stage-render.js`, `src/overworld.js`
+3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js` (world data for run acts), `src/stages.js`, `src/stage-render.js`, `src/boons.js`, `src/run.js`, `src/run-ui.js`
 4. `src/engine/game.js`: simulation; `src/engine/render.js`: cel-shaded 3D + 2D overlay; `src/engine/ui.js`: HUD, input, pause, boss key, main loop
 
 ## Units
@@ -46,8 +46,6 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
   Hooks: `KD.EnemyAI.create(type, ctx, opts)`, `update(e, ctx)`, `modifyHit(e, hit, ctx)`, `onKO(e, ctx)` (true = respawn), `onLeak(e, ctx)` (stocks lost).
   Engine fields: `uid, x, y, vx, vy, pathDist, percent, weight, speed, radius, hitstun, airborne, freeze, stun, shield, stocks, flags, kd {slowMult, weightMult, kbTakenMult, dmgTakenMult, noRecover, launchBoost}, falling, dead, invuln`.
 - **Waves** `KD.WAVES.forArena[arenaId]` or `KD.WAVES.campaign` = `[{id, name, modifiers, groups: [{type, count, spacing, delay, elite}]}]`; `KD.WAVE_MODS[id]` (name shown in HUD; active ones on `ctx.waveMods`; the engine reads `towerSlow` (tower timing multiplier) and `fog` (range x0.8, or a number)). Boss and mini-boss groups (`def.boss` / `def.mini`) ignore `countMult`.
-- **Story** `KD.Story.onEvent(name, data, done)` for `runStart, waveStart, bossSpawn, bossPhase, runEnd`; the sim is paused until `done()`. `KD.Story.openCampaign(cb)` adds a Campaign button.
-- **Overworld** (`src/overworld.js`) `KD.Overworld.open({onPlayStage, onFreePlay, onHub})`, `close()`, `isOpen()`, `refresh()`. The game opens on this story map (a separate cel-shaded Three.js scene with the 8 worlds as floating islands). `KD.UI.title(mode)` opens the map (`'map'`) or the hub (`'hub'`); after a run you return to where you came from. Free play, perks, collection, records and save codes open the hub (`Progress.openHub(parent, {tab, onBack})`). Map state (token position, last frontier) is in `localStorage.kd_overworld_v1`; save codes also carry the story save.
 - **Menus** `menus.css` is the comic skin for every menu (hub tabs, run summary, pause, dialogue, side panel). `src/perk-tree.js` draws the Perks tab as a skill tree (`Progress.renderPerkTree`) and holds the SVG icons for perks, towers and badges (`Progress.perkIcon(id)`).
 - **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun` (summary includes `story` and `stageId` for campaign stages), `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
 - **3D looks** `KD.buildTowerMesh(THREE, t, R)`, `KD.buildEnemyMesh(THREE, e, R)`, `KD.animateTower(obj, t, frame, R)`, `KD.animateEnemy(obj, e, frame, R)`. Use `R.toonMesh(geometry, color)` for cel shading with an ink outline.
@@ -62,6 +60,19 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 
 `bossPhase(phase, enemy)` (fires the story bossPhase event), `ko(e, why)`, `fall(e, why)` (start a fall now), `frame, mods, waveMods, arena, towers, enemies, pathLength, coins, stocks, cfg, rng(), pointAt(d), pathDirAt(d), distToPath(x,y), onGround(x,y), overVoid(x,y), nearestEdgeAngle(x,y), spawn(type, opts), enemiesNear(x,y,r), stunTower(t, frames), hit(e, h), push(e, dx, dy), projectile({x,y,vx,vy,radius,life,pierce,onHit}), spend(n), gain(n), fx(name,x,y,opts), text(str,x,y,color), shake(n)`.
 `ctx.arena` also has `pathDirAt(enemy|dist)`, `isPit(x,y)`, `addPit(x,y,r,frames)` (drawn as a dark hole while open), `blast {x,y,w,h}`, `plats`, `pits`, `movers`, `holes`.
+
+## Roguelike runs (`src/run.js`, `src/run-ui.js`, `runs.css`)
+
+Runs are the whole game. The game opens on the run page (`KD.UI.openRuns`); free play and the hub are still reachable from it.
+
+- **Run model** (`KD.Run`, Node-loadable, test: `node tests/run.test.js`): three acts (worlds 1-3, 4-6, 7-8), each a route map of 6 rows plus a Warden. Nodes: Skirmish, Brute (elite, one burning Brute per act from act 2), Peddler, Curio, Hearth, Vault, Warden. Fights are planned when the map is built so the route shows enemy intent. Save keys `kd_run_v1` (run) and `kd_runmeta_v1` (lore, feats, seals, Almanac).
+- **Health**: about 30 HP per run (`run.hp`, `run.maxHp`); a fight starts with `cfg.stocks = run.hp`. Leaks cost 1 (most), 2 (weight 140+), 4 (elites) or 8 (Wardens), plus 1 at Peril 6+ (`Run.leakDamage`, `Run.modifyLeak`).
+- **Deck**: strikers and one-shot tactics are cards. `Game.start(..., {run: Run.fightOpts(run)})` restricts the roster; `Run.setupFight(G)` deals a hand (5, or 6 with Deep Pockets) at fight start and after every `waveEnd`; unplayed cards are discarded. Placing a striker plays its card (`Run.selectCard`, `Run.playCard`, `G.placingCard`); selling returns it to the discard. Upgrades (`p` 0-2: launch x1.12 and cost x0.92 per level), infusions (element) and burns change the deck between fights.
+- **Striker jobs** (`Run.JOBS`, `combo` in run.js): setters (Jabber, Spinner, Zapper, Gale, Trapper, Grabber, Tether) mark a foe; a different striker hitting a marked foe lands a Combo (+45% launch). Spikers get +40% on airborne foes; Gales +35% on foes past 90%. This keeps mixed fields stronger than a pile of Sluggers.
+- **Trapdoors**: `arena.addPit(x, y, r, frames, trap)` with `trap` true drops ordinary walkers that step in (elites and bosses step over). Used by the Sinkhole tactic and the Trapdoor Key charm.
+- **Charms**: up to 5, hooks `setup, hit, after, ko, rush, reaction, wave` fire left to right (`Run.modifyHit` runs before `Stage.modifyHit`). Blessings are boons re-applied every fight; the mid-fight boon offer is off in runs.
+- **Peril 0-8** stacks rules (heavier foes, crowned Brutes, less health, pricier peddler, less gold, harder leaks, angrier Wardens, weaker rests). Winning seals the kit at that Peril.
+- **Snapshots**: `Progress.saveRunState` carries `run: {node, fight}`, so a fight resumes mid-wave after Save and leave.
 
 ## Events
 

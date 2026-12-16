@@ -117,7 +117,8 @@
     LIST: LIST, BY_ID: BY_ID, schedule: schedule, draw: draw, disabled: false,
 
     offer: function (G) {
-      if (Boons.disabled || !G || G.over) return false;
+      // runs (src/run.js) draft blessings between fights instead
+      if (Boons.disabled || !G || G.over || G.run) return false;
       G.boons = G.boons || [];
       if (schedule(G.waves.length).indexOf(G.wave) < 0) return false;
       var rng = G.rng || Math.random;

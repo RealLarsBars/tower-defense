@@ -149,9 +149,12 @@
     for (const k in KD.FALLBACK_ENEMIES) if (!KD.ENEMIES[k]) KD.ENEMIES[k] = KD.FALLBACK_ENEMIES[k];
 
     // Stage worlds (src/stages.js) may swap in a themed arena for a story stage.
+    // A run fight (src/run.js) carries its world like a story stage does.
+    const run = opts.run || null;
+    const st = opts.story || (run && run.stage) || null;
     let pickId = arenaId;
     if (KD.Stage && KD.Stage.arenaFor) {
-      try { pickId = KD.Stage.arenaFor(arenaId, opts.story) || arenaId; } catch (err) { console.error('[KD] Stage.arenaFor failed', err); }
+      try { pickId = KD.Stage.arenaFor(arenaId, st) || arenaId; } catch (err) { console.error('[KD] Stage.arenaFor failed', err); }
     }
     const arenaDef = KD.ARENAS[pickId] || KD.ARENAS[arenaId] || KD.ARENAS.flat;
     const rawCfg = (window.Progress && Progress.getRunConfig)
@@ -165,9 +168,16 @@
     if (opts.story && Array.isArray(opts.story.unlockedTowers) && opts.story.unlockedTowers.length) {
       cfg.towers = opts.story.unlockedTowers.filter((id) => KD.TOWERS[id]);
     }
+    if (run) {
+      if (Array.isArray(run.roster) && run.roster.length) cfg.towers = run.roster.filter((id) => KD.TOWERS[id]);
+      cfg.enemy.weightMult *= num(run.weightMult, 1);
+      cfg.enemy.countMult *= num(run.countMult, 1);
+      cfg.startCoins = Math.max(120, cfg.startCoins + num(run.coinBonus, 0));
+      cfg.stocks = Math.max(1, num(run.hp, cfg.stocks));
+    }
 
     const arena = JSON.parse(JSON.stringify(arenaDef));
-    const tc = opts.story && opts.story.themeColors;
+    const tc = st && st.themeColors;
     if (tc) {
       arena.theme = Object.assign({}, arena.theme, {
         ground: tc.platform || arena.theme.ground, edge: tc.accent || arena.theme.edge,
@@ -180,7 +190,7 @@
     arena.holes = arena.holes || []; // dynamic rect holes {rect, open} (trapdoors, thin ice)
     arena.pathDirAt = (e) => { const s = pathSeg(G.path, typeof e === 'number' ? e : e.pathDist); return { x: s.dx, y: s.dy }; };
     arena.isPit = (x, y) => !onGround(x, y);
-    arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120), born: G.frame }); };
+    arena.addPit = (x, y, r, frames, trap) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120), born: G.frame, trap: !!trap }); };
     arena.movers.forEach((m) => { m.rect[0] = m.from[0]; m.rect[1] = m.from[1]; m.dx = 0; m.dy = 0; });
 
     G = {
@@ -188,9 +198,9 @@
       arena, path: buildPath(arena.path), cfg, mods: cfg.mods,
       frame: 0, rngSeed: opts.seed || (Date.now() & 0xffffffff),
       towers: [], enemies: [], projectiles: [], particles: [], texts: [],
-      coins: cfg.startCoins, stocks: cfg.stocks, maxStocks: cfg.stocks,
+      coins: cfg.startCoins, stocks: cfg.stocks, maxStocks: run ? Math.max(cfg.stocks, num(run.maxHp, cfg.stocks)) : cfg.stocks,
       waves: opts.quick && !opts.story && !opts.waves ? quickWaves(arena.id, cfg.enemy.countMult) : pickWaves(arena.id, opts.waves, cfg.enemy.countMult),
-      quick: !!(opts.quick && !opts.story), boons: [], boonOffer: null,
+      quick: !!(opts.quick && !opts.story && !run), boons: [], boonOffer: null, run, runCost: {}, runMods: {},
       story: opts.story || null, pitKOs: 0, shieldBreaks: 0, wave: 0, phase: 'build', schedule: [], waveMods: [],
       kos: 0, bossKOs: 0, stocksLost: 0, startTime: performance.now(),
       paused: false, blocked: 0, speed: 1, over: false, won: false,
@@ -198,7 +208,8 @@
     };
     G.rng = KD.mulberry32(G.rngSeed);
     G.ctx = makeCtx();
-    stageHook('setup', opts.story || null);
+    if (run && KD.Run && KD.Run.setupFight) { try { KD.Run.setupFight(G); } catch (err) { console.error('[KD] Run.setupFight failed', err); } }
+    stageHook('setup', st);
 
     if (opts.resume) restore(opts.resume);
     KD.emit('runStart', { arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds });
@@ -346,6 +357,9 @@
       try { h = KD.EnemyAI.modifyHit(e, h, G.ctx); } catch (err) { console.error('[KD] modifyHit failed', err); }
       if (!h) { fx('block', e.x, e.y); return null; }
     }
+    if (G.run && KD.Run && KD.Run.modifyHit) {
+      try { h = KD.Run.modifyHit(e, h) || h; } catch (err) { console.error('[KD] Run.modifyHit failed', err); }
+    }
     if (KD.Stage && KD.Stage.modifyHit) {
       const h2 = stageHook('modifyHit', e, h);
       if (h2 === null) return null;
@@ -440,7 +454,9 @@
   }
 
   function hitHooked(e, h) {
+    const wasAir = !!e.airborne;
     const r = applyHit(e, h);
+    if (r && G.run && KD.Run && KD.Run.onHit) { try { KD.Run.onHit(e, h, r, wasAir); } catch (err) { console.error('[KD] Run.onHit failed', err); } }
     if (r) stageHook('onHit', e, h, r);
     if (r && KD.Elemental && KD.Elemental.onHit) {
       try { KD.Elemental.onHit(e, h, r, G.ctx); } catch (err) { console.error('[KD] Elemental.onHit failed', err); }
@@ -493,12 +509,18 @@
     if (KD.EnemyAI && KD.EnemyAI.onLeak) {
       try { lost = num(KD.EnemyAI.onLeak(e, G.ctx), lost); } catch (err) { console.error('[KD] onLeak failed', err); }
     }
+    if (G.run && KD.Run && KD.Run.modifyLeak) {
+      const kept = lost;
+      lost = num(KD.Run.modifyLeak(G, e, lost), lost);
+      if (lost < kept) floatText('SPARE WICK', KD.W / 2, 110, '#ffd166', 1.3);
+      else if (lost > 0) floatText('-' + lost, e.x, e.y - 20, '#ff4d6d', 1.2);
+    }
     G.stocks -= lost; G.stocksLost += lost;
     G.ctx.shake(10);
     sfx('leak', { lost });
     fx('leak', e.x, e.y);
     // Rally: the first stock lost in a wave pays out, so one leak doesn't snowball into a lost run
-    if (G.stocks > 0 && G.rallyWave !== G.wave) {
+    if (lost > 0 && G.stocks > 0 && G.rallyWave !== G.wave) {
       G.rallyWave = G.wave;
       const rally = 30 + 8 * G.wave;
       G.coins += rally;
@@ -576,6 +598,8 @@
       e.x = p.x; e.y = p.y;
       const m = moverAt(e.x, e.y);
       if (m) { e.x += m.dx; e.y += m.dy; }
+      // trapdoors (run tactics) swallow ordinary walkers; elites and bosses step over
+      if (!(e.def && e.def.boss) && !(e.opts && e.opts.elite) && G.arena.tempPits.some((tp) => tp.trap && G.frame < tp.until && dist(e.x, e.y, tp.x, tp.y) <= tp.r)) { startFall(e, 'fall'); return; }
       if (e.pathDist >= G.path.len) leak(e);
     }
   }
@@ -629,7 +653,7 @@
       default: return d[key];
     }
   };
-  Game.towerCost = (type) => Math.round((KD.TOWERS[type].cost || 100) * G.mods.costMult);
+  Game.towerCost = (type) => Math.round((KD.TOWERS[type].cost || 100) * G.mods.costMult * num(G.runCost && G.runCost[type], 1) * num(G.cardCostMult, 1));
 
   Game.canPlace = function (type, x, y) {
     const def = KD.TOWERS[type];
@@ -828,7 +852,7 @@
       wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
       stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won, story: !!G.story,
       timeMs: Math.round(performance.now() - G.startTime),
-      quick: !!G.quick, boons: (G.boons || []).slice(),
+      quick: !!G.quick, boons: (G.boons || []).slice(), run: !!G.run, runScore: G.runFight ? G.runFight.score : 0,
       stageId: G.story ? G.story.stageId || G.story.id || null : null,
     };
     G.summary = summary;
@@ -845,6 +869,7 @@
     return {
       v: 1, arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds, stageId: (G.story && G.story.stageId) || null,
       quick: !!G.quick, boons: (G.boons || []).slice(),
+      run: G.run ? { node: G.run.nodeId, fight: G.runFight || null } : null,
       wave: G.wave, coins: G.coins, stocks: G.stocks, stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs,
       towers: G.towers.map((t) => ({ type: t.type, x: t.x, y: t.y, level: t.level, mult: t.mult, data: t.data, targeting: t.targeting, spent: t.spent })),
     };
@@ -852,6 +877,7 @@
   function restore(s) {
     Object.assign(G, { wave: s.wave || 0, coins: s.coins, stocks: s.stocks, stocksLost: s.stocksLost || 0, kos: s.kos || 0, bossKOs: s.bossKOs || 0 });
     if (KD.Boons && KD.Boons.restore) { try { KD.Boons.restore(G, s.boons || []); } catch (err) { console.error(err); } }
+    if (G.run && s.run && s.run.fight && G.runFight) Object.assign(G.runFight, s.run.fight, { rushActive: false });
     (s.towers || []).forEach((o) => {
       if (!KD.TOWERS[o.type]) return;
       const t = makeTower(o.type, o.x, o.y);
