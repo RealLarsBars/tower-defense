@@ -32,270 +32,270 @@
   const ENEMIES = {
     // ---- the basics (from PLAN.md)
     blob: {
-      name: 'Blob', weight: 70, speed: 0.9, radius: 11, coins: 3, threat: 1,
-      color: '#7bd389', shape: 'blob',
-      desc: 'A wobbly walker. Builds % fast, flies far.',
+      name: 'Gloopling', element: 'poison', weight: 70, speed: 0.9, radius: 11, coins: 3, threat: 1,
+      color: '#8bd450', shape: 'blob',
+      desc: "A wobbly little bog slime. Builds % fast and flies far. Pops into a spore cloud when KO'd.",
     },
     brick: {
-      name: 'Brick', weight: 150, speed: 0.5, radius: 15, coins: 6, threat: 3,
-      color: '#c0754a', shape: 'square',
-      desc: 'Slow and heavy. Needs a lot of % before it budges.',
+      name: 'Cinder Golem', element: 'fire', weight: 150, speed: 0.5, radius: 15, coins: 6, threat: 3,
+      color: '#c4553a', shape: 'square',
+      desc: "A slow lump of hot rock. Needs a lot of % before it budges, and drops embers as it walks.",
     },
     bouncer: {
-      name: 'Bouncer', weight: 75, speed: 1.0, radius: 10, coins: 4, threat: 2,
-      color: '#f2c14e', shape: 'spring',
+      name: 'Sparkhopper', element: 'shock', weight: 75, speed: 1.0, radius: 10, coins: 4, threat: 2,
+      color: '#f2c94c', shape: 'spring',
       traits: { jump: { every: 100, air: 34 } },
-      desc: 'Hops every couple of seconds. Low hits whiff while it is airborne.',
+      desc: "A spring-legged toad full of static. Hops every couple of seconds; low hits whiff mid-hop.",
     },
     guard: {
-      name: 'Guard', weight: 100, speed: 0.75, radius: 13, coins: 5, threat: 3,
-      color: '#5b8def', shape: 'hex',
+      name: 'Rime Sentry', element: 'ice', weight: 100, speed: 0.75, radius: 13, coins: 5, threat: 3,
+      color: '#6fa8e8', shape: 'hex',
       traits: { shield: { hp: 30, stun: 110 } },
-      desc: 'Holds up a shield. Break it and the Guard is dizzy for a while.',
+      desc: "Carries a shield of ice. Break it and the Sentry is dizzy for a while.",
     },
     floater: {
-      name: 'Floater', weight: 60, speed: 0.8, radius: 11, coins: 4, threat: 2,
-      color: '#c9a7f5', shape: 'balloon',
+      name: 'Hex Lantern', element: 'dark', weight: 60, speed: 0.8, radius: 11, coins: 4, threat: 2,
+      color: '#9b7ede', shape: 'balloon',
       traits: { recover: { count: 2 } },
-      desc: 'Light, but floats straight back to the path unless you launch it out.',
+      desc: "A floating lantern with a wisp inside. Drifts back to the path unless you launch it clean out.",
     },
     armored: {
-      name: 'Armored', weight: 130, speed: 0.6, radius: 14, coins: 7, threat: 4,
-      color: '#8a9aa8', shape: 'shell',
+      name: 'Stormshell', element: 'shock', weight: 130, speed: 0.6, radius: 14, coins: 7, threat: 4,
+      color: '#7d8fa6', shape: 'shell',
       traits: { armor: { below: 25 } },
-      desc: 'Super armor: shrugs off knockback until it reaches 25%.',
+      desc: "A tortoise in a copper-plated shell. Super armor: shrugs off knockback until 25%.",
     },
 
     // ---- new regulars
     sprinter: {
-      name: 'Sprinter', weight: 65, speed: 0.9, radius: 9, coins: 4, threat: 2,
-      color: '#ff7a59', shape: 'arrow',
+      name: 'Flare Imp', element: 'fire', weight: 65, speed: 0.9, radius: 9, coins: 4, threat: 2,
+      color: '#ff7a3d', shape: 'arrow',
       traits: { dash: { every: 150, dur: 40, mult: 3.2 } },
-      desc: 'Bursts forward in short dashes. Catch it between them.',
+      desc: "A little fire imp that darts forward in bursts. Catch it between dashes.",
     },
     mender: {
-      name: 'Mender', weight: 85, speed: 0.7, radius: 12, coins: 6, threat: 3,
-      color: '#6fe3d1', shape: 'cross',
+      name: 'Bog Mender', element: 'poison', weight: 85, speed: 0.7, radius: 12, coins: 6, threat: 3,
+      color: '#5fd3a8', shape: 'cross',
       traits: { healAura: { every: 90, radius: 80, amount: 12 } },
-      desc: 'Pulses a soothing wave that knocks 12% off nearby allies.',
+      desc: "A swamp toad-witch. Pulses a healing mist that knocks 12% off nearby allies. Toxin stops it.",
     },
     anchor: {
-      name: 'Anchor', weight: 120, speed: 0.6, radius: 13, coins: 6, threat: 3,
-      color: '#3d5a80', shape: 'anchor',
+      name: 'Gravestone', element: 'dark', weight: 120, speed: 0.6, radius: 13, coins: 6, threat: 3,
+      color: '#5a6378', shape: 'anchor',
       traits: { weightAura: { radius: 70, amount: 40 } },
-      desc: 'Makes everything nearby 40 weight heavier. Launch it first.',
+      desc: "A walking tombstone. Makes everything nearby 40 weight heavier. Launch it first.",
     },
     splitter: {
-      name: 'Splitter', weight: 90, speed: 0.75, radius: 13, coins: 4, threat: 3,
-      color: '#9bc53d', shape: 'blob2',
+      name: 'Frost Geode', element: 'ice', weight: 90, speed: 0.75, radius: 13, coins: 4, threat: 3,
+      color: '#9fd8f5', shape: 'blob2',
       traits: { split: { at: 60, into: 'bit', count: 3, keepPercent: 0.5 } },
-      desc: 'At 60% it pops into three Bits, each keeping half its %.',
+      desc: "A crystal egg. At 60% it cracks into three Shardlings, each keeping half its %.",
     },
     bit: {
-      name: 'Bit', weight: 45, speed: 1.15, radius: 7, coins: 1, threat: 0.5,
-      color: '#c3e88d', shape: 'blob',
-      desc: 'Tiny and quick. Flies a mile if you touch it.',
+      name: 'Shardling', element: 'ice', elemAttack: false, weight: 45, speed: 1.15, radius: 7, coins: 1, threat: 0.5,
+      color: '#c9f0ff', shape: 'blob',
+      desc: "A chip of ice on tiny legs. Quick, and flies a mile if you touch it.",
     },
     berserker: {
-      name: 'Berserker', weight: 95, speed: 0.6, radius: 12, coins: 6, threat: 3,
+      name: 'Pyre Brute', element: 'fire', weight: 95, speed: 0.6, radius: 12, coins: 6, threat: 3,
       color: '#e63946', shape: 'spike',
       traits: { rage: { perPercent: 0.012, max: 2.6 } },
-      desc: 'Gets faster the more % it has. Finish what you start.',
+      desc: "Burns hotter as it takes damage: the more % it has, the faster it runs. Finish what you start.",
     },
     shade: {
-      name: 'Shade', weight: 70, speed: 0.85, radius: 11, coins: 5, threat: 3,
+      name: 'Umbral Shade', element: 'dark', weight: 70, speed: 0.85, radius: 11, coins: 5, threat: 3,
       color: '#4a4e69', shape: 'ghost',
       traits: { fade: { every: 200, dur: 80 } },
-      desc: 'Fades out now and then. Towers cannot target it while faded.',
+      desc: "Slips into shadow now and then. Towers cannot target it while it is faded.",
     },
     mole: {
-      name: 'Mole', weight: 90, speed: 0.7, radius: 12, coins: 5, threat: 3,
-      color: '#8d6e63', shape: 'dome',
+      name: 'Thunder Mole', element: 'shock', weight: 90, speed: 0.7, radius: 12, coins: 5, threat: 3,
+      color: '#b38b59', shape: 'dome',
       traits: { burrow: { every: 260, dur: 70, mult: 2.2 } },
-      desc: 'Burrows underground and speeds ahead, untouchable until it surfaces.',
+      desc: "Tunnels underground on a crackle of static, untouchable until it surfaces.",
     },
     mirror: {
-      name: 'Prism', weight: 95, speed: 0.7, radius: 12, coins: 6, threat: 3,
+      name: 'Storm Prism', element: 'shock', weight: 95, speed: 0.7, radius: 12, coins: 6, threat: 3,
       color: '#bde0fe', shape: 'diamond',
       traits: { reflect: { on: 180, off: 120, stun: 45 } },
-      desc: 'While it glows, ranged shots bounce back and jam the shooter.',
+      desc: "A floating crystal. While it glows, ranged shots bounce back and jam the shooter.",
     },
     ferry: {
-      name: 'Ferry', weight: 140, speed: 0.55, radius: 16, coins: 8, threat: 4,
-      color: '#f4a261', shape: 'barrel',
+      name: 'Cauldron Crawler', element: 'poison', weight: 140, speed: 0.55, radius: 16, coins: 8, threat: 4,
+      color: '#6b8f3a', shape: 'barrel',
       traits: { cargo: { type: 'blob', count: 3 } },
-      desc: 'Carries three Blobs. KO it and they hop off where it fell.',
+      desc: "A walking cauldron carrying three Glooplings. KO it and they spill out where it fell.",
     },
     popper: {
-      name: 'Popper', weight: 80, speed: 0.8, radius: 12, coins: 4, threat: 2,
+      name: 'Fizzbomb', element: 'fire', weight: 80, speed: 0.8, radius: 12, coins: 4, threat: 2,
       color: '#ffb4a2', shape: 'bomb',
       traits: { volatile: { at: 90, radius: 75, add: 30 } },
-      desc: 'Explodes at 90%, adding 30% to everything nearby. Use it.',
+      desc: "A fuse-headed imp. Explodes at 90%, adding 30% to everything nearby. Use it.",
     },
     jammer: {
-      name: 'Jammer', weight: 85, speed: 0.7, radius: 12, coins: 7, threat: 4,
-      color: '#b5179e', shape: 'antenna',
+      name: 'Static Gremlin', element: 'shock', weight: 85, speed: 0.7, radius: 12, coins: 7, threat: 4,
+      color: '#d14fd1', shape: 'antenna',
       traits: { jamAura: { every: 240, radius: 95, stun: 60 } },
-      desc: 'Every few seconds it scrambles nearby towers for a second.',
+      desc: "Every few seconds it scrambles nearby towers with a burst of static.",
     },
     chrome: {
-      name: 'Chrome', weight: 115, speed: 0.75, radius: 12, coins: 7, threat: 4,
-      color: '#d9d9d9', shape: 'gem',
+      name: 'Obsidian Knight', element: 'dark', weight: 115, speed: 0.75, radius: 12, coins: 7, threat: 4,
+      color: '#4b4060', shape: 'gem',
       traits: { metal: { percentScale: 0.55 } },
-      desc: 'Polished alloy. Takes only about half the % from each hit.',
+      desc: "Armor of volcanic glass. Takes only about half the % from each hit.",
     },
     regenerator: {
-      name: 'Knitter', weight: 90, speed: 0.75, radius: 12, coins: 5, threat: 3,
-      color: '#90be6d', shape: 'swirl',
+      name: 'Frost Troll', element: 'ice', weight: 90, speed: 0.75, radius: 12, coins: 5, threat: 3,
+      color: '#90c6d8', shape: 'swirl',
       traits: { regen: { perSec: 6, delay: 90 } },
-      desc: 'Heals 6% per second if left alone for a moment. Keep the pressure on.',
+      desc: "Knits its ice back together: heals 6% per second if left alone. Keep the pressure on.",
     },
     brute: {
-      name: 'Brute', weight: 170, speed: 0.45, radius: 18, coins: 10, threat: 6,
-      color: '#6d597a', shape: 'square',
+      name: 'Bog Ogre', element: 'poison', weight: 170, speed: 0.45, radius: 18, coins: 10, threat: 6,
+      color: '#6d7a3a', shape: 'square',
       traits: { leakCost: 2, armor: { below: 15 } },
-      desc: 'Huge. Costs 2 stocks if it reaches the base.',
+      desc: "Huge, slow and smelly. Costs 2 stocks if it reaches the gate.",
     },
 
     // ---- mini-bosses (one per act, mid-act)
     ironclad: {
-      name: 'Ironclad', weight: 180, speed: 0.45, radius: 20, coins: 30, threat: 12,
-      color: '#577590', shape: 'shell', mini: true,
+      name: 'Furnace Knight', element: 'fire', weight: 180, speed: 0.45, radius: 20, coins: 30, threat: 12,
+      color: '#a4432f', shape: 'shell', mini: true,
       traits: { shield: { hp: 90, stun: 150, regrow: 900 }, armor: { below: 40 }, leakCost: 2 },
-      desc: 'Mini-boss. A walking wall: big shield that grows back, armor until 40%.',
+      desc: "Mini-boss. A walking forge: a big shield that grows back, and armor until 40%.",
     },
     hive: {
-      name: 'Hive Mother', weight: 150, speed: 0.4, radius: 20, coins: 30, threat: 12,
-      color: '#ee9b00', shape: 'hive', mini: true,
+      name: 'Hoarfrost Queen', element: 'ice', weight: 150, speed: 0.4, radius: 20, coins: 30, threat: 12,
+      color: '#8ecae6', shape: 'hive', mini: true,
       traits: { spawner: { every: 150, type: 'bit', count: 2 }, leakCost: 2 },
-      desc: 'Mini-boss. Leaves a trail of Bits behind her.',
+      desc: "Mini-boss. Leaves a trail of Shardlings behind her and chills every tower she passes.",
     },
     duelist: {
-      name: 'Duelist', weight: 100, speed: 0.7, radius: 15, coins: 30, threat: 12,
-      color: '#d62828', shape: 'blade', mini: true,
+      name: 'Hexblade', element: 'dark', weight: 100, speed: 0.7, radius: 15, coins: 30, threat: 12,
+      color: '#7b2cbf', shape: 'blade', mini: true,
       traits: { counter: { every: 4, stun: 90 }, dash: { every: 200, dur: 30, mult: 3 }, leakCost: 2 },
-      desc: 'Mini-boss. Parries every 4th hit and stuns the tower that threw it.',
+      desc: "Mini-boss. Parries every 4th hit and stuns the tower that threw it.",
     },
     rubber: {
-      name: 'Rubber Titan', weight: 120, speed: 0.55, radius: 19, coins: 30, threat: 12,
-      color: '#f15bb5', shape: 'blob2', mini: true,
+      name: 'Gel Colossus', element: 'poison', weight: 120, speed: 0.55, radius: 19, coins: 30, threat: 12,
+      color: '#9ef01a', shape: 'blob2', mini: true,
       traits: { recover: { count: 3 }, jump: { every: 140, air: 40 }, regen: { perSec: 4, delay: 120 }, leakCost: 2 },
-      desc: 'Mini-boss. Bounces back from anything short of a true finisher.',
+      desc: "Mini-boss. A mountain of bog jelly. Bounces back from anything short of a true finisher.",
     },
     warden: {
-      name: 'Warden', weight: 140, speed: 0.5, radius: 18, coins: 30, threat: 12,
+      name: 'Tempest Warden', element: 'shock', weight: 140, speed: 0.5, radius: 18, coins: 30, threat: 12,
       color: '#00bbf9', shape: 'hex', mini: true,
       traits: { shield: { hp: 50, stun: 120 }, shieldAura: { every: 300, radius: 110, hp: 20 }, leakCost: 2 },
-      desc: 'Mini-boss. Hands out shields to everyone near it.',
+      desc: "Mini-boss. Hands out crackling static shields to everyone near it.",
     },
 
     // ---- bosses (stocks + phases: each stock lost moves to the next phase)
     grumble: {
-      name: 'Grumble', weight: 200, speed: 0.4, radius: 24, coins: 80, threat: 25,
+      name: 'Grumble', element: 'fire', weight: 200, speed: 0.4, radius: 24, coins: 80, threat: 25,
       color: '#9d0208', shape: 'square', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Guarded', traits: { shield: { hp: 80, stun: 150 }, armor: { below: 30 } } },
         { name: 'Enraged', speedMult: 1.5, color: '#dc2f02',
           traits: { armor: { below: 50 }, rage: { perPercent: 0.008, max: 2 } } },
       ],
-      desc: 'Boss of Breakwater Plaza. Two stocks. Loses the shield and gets angry after the first.',
+      desc: 'Boss of Breakwater Plaza. A sulking magma golem. Two stocks; loses the shield and boils over after the first.',
     },
     conductor: {
-      name: 'The Conductor', weight: 160, speed: 0.4, radius: 22, coins: 100, threat: 30,
+      name: 'The Conductor', element: 'shock', weight: 160, speed: 0.4, radius: 22, coins: 100, threat: 30,
       color: '#7209b7', shape: 'star', boss: true, stocks: 3, leakCost: 4,
       phases: [
         { name: 'Overture', traits: { spawner: { every: 180, type: 'blob', count: 2 }, armor: { below: 20 } } },
         { name: 'Crescendo', traits: { spawner: { every: 160, type: 'sprinter', count: 2 }, hasteAura: { radius: 120, mult: 1.4 }, armor: { below: 30 } } },
         { name: 'Finale', speedMult: 1.2, traits: { spawner: { every: 200, type: 'guard', count: 1 }, blink: { every: 240, dist: 70 }, armor: { below: 40 } } },
       ],
-      desc: 'Boss. Three stocks, each one summons a nastier escort.',
+      desc: 'Boss. A storm sorcerer with a lightning baton. Three stocks, each one summons a nastier escort.',
     },
     gale: {
-      name: 'Gale', weight: 110, speed: 0.75, radius: 18, coins: 70, threat: 20,
+      name: 'Gale', element: 'ice', weight: 110, speed: 0.75, radius: 18, coins: 70, threat: 20,
       color: '#48cae4', shape: 'swirl', boss: true, stocks: 2, leakCost: 3, link: 'twins',
       phases: [
         { name: 'Breeze', traits: { dash: { every: 160, dur: 35, mult: 3 }, recover: { count: 2 } } },
         { name: 'Storm', speedMult: 1.3, traits: { dash: { every: 110, dur: 40, mult: 3.4 }, recover: { count: 3 }, fade: { every: 260, dur: 60 } } },
       ],
       enraged: { speedMult: 1.4, traits: { blink: { every: 180, dist: 60 } } },
-      desc: 'Boss twin. Fast and slippery. Furious if Ember goes down first.',
+      desc: 'Boss twin of frost. Fast and slippery. Furious if Ember goes down first. Hit Ember with her ice for a Shatter.',
     },
     ember: {
-      name: 'Ember', weight: 170, speed: 0.45, radius: 22, coins: 70, threat: 20,
+      name: 'Ember', element: 'fire', weight: 170, speed: 0.45, radius: 22, coins: 70, threat: 20,
       color: '#f48c06', shape: 'spike', boss: true, stocks: 2, leakCost: 3, link: 'twins',
       phases: [
         { name: 'Smolder', traits: { armor: { below: 35 }, volatile: { at: 120, radius: 90, add: 0, push: true } } },
         { name: 'Blaze', traits: { armor: { below: 45 }, jamAura: { every: 200, radius: 110, stun: 70 } } },
       ],
       enraged: { speedMult: 1.3, traits: { shield: { hp: 60, stun: 120 } } },
-      desc: 'Boss twin. Heavy and armored. Furious if Gale goes down first.',
+      desc: 'Boss twin of flame. Heavy and armored. Furious if Gale goes down first.',
     },
     sifter: {
-      name: 'The Sifter', weight: 150, speed: 0.45, radius: 22, coins: 90, threat: 25,
+      name: 'The Sifter', element: 'poison', weight: 150, speed: 0.45, radius: 22, coins: 90, threat: 25,
       color: '#80ed99', shape: 'jelly', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Drifting', traits: { hover: { downtime: 150 }, spawner: { every: 200, type: 'floater', count: 2 }, recover: { count: 4 } } },
         { name: 'Churning', speedMult: 1.3, traits: { hover: { downtime: 110 }, spawner: { every: 170, type: 'bouncer', count: 2 }, recover: { count: 4 }, blink: { every: 300, dist: 60 } } },
       ],
-      desc: 'Boss of The Sieve. Hovers, so ground strikers whiff. Spike it down, then punish.',
+      desc: 'Boss of The Sieve. A floating bog jelly that leaks spore clouds. Hovers, so ground towers whiff: spike it down, then punish.',
     },
     tidecaller: {
-      name: 'Tidecaller Moss', weight: 170, speed: 0.42, radius: 22, coins: 110, threat: 28,
+      name: 'Tidecaller Moss', element: 'ice', weight: 170, speed: 0.42, radius: 22, coins: 110, threat: 28,
       color: '#2a9d8f', shape: 'shell', boss: true, stocks: 2, leakCost: 4,
       phases: [
-        { name: 'Low Tide', traits: { shield: { hp: 70, stun: 150, regrow: 900 }, armor: { below: 30 }, undertow: { every: 480, radius: 220 } } },
-        { name: 'High Tide', speedMult: 1.25, traits: { armor: { below: 45 }, undertow: { every: 330, radius: 300 }, healAura: { every: 240, radius: 110, amount: 15 } } },
+        { name: 'Low Tide', element: 'ice', traits: { shield: { hp: 70, stun: 150, regrow: 900 }, armor: { below: 30 }, undertow: { every: 480, radius: 220 } } },
+        { name: 'High Tide', element: 'shock', color: '#3a86ff', speedMult: 1.25, traits: { armor: { below: 45 }, undertow: { every: 330, radius: 300 }, healAura: { every: 240, radius: 110, amount: 15 } } },
       ],
-      desc: 'Boss of Tidewheel. Its undertow yanks launched allies back onto the stage.',
+      desc: 'Boss of Tidewheel. Ice at low tide, storm at high tide. Its undertow yanks launched allies back onto the stage.',
     },
     gardener: {
-      name: 'The Gardener', weight: 190, speed: 0.4, radius: 23, coins: 120, threat: 30,
+      name: 'The Gardener', element: 'poison', weight: 190, speed: 0.4, radius: 23, coins: 120, threat: 30,
       color: '#52b788', shape: 'pot', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Bloom', traits: { healAura: { every: 30, radius: 120, amount: 1 }, armor: { below: 25 } } },
         { name: 'Overgrowth', speedMult: 1.2, traits: { healAura: { every: 30, radius: 150, amount: 1.5 }, armor: { below: 35 }, spawner: { every: 240, type: 'regenerator', count: 1 } } },
       ],
-      desc: 'Boss of the Glasshouse. Everything in its green aura heals 2% a second. Pull them out first.',
+      desc: 'Boss of the Glasshouse. Everything in its green aura heals 2% a second. Pull them out first, or poison them: Toxin stops healing.',
     },
     auditor: {
-      name: 'The Auditor', weight: 200, speed: 0.42, radius: 23, coins: 130, threat: 32,
+      name: 'The Auditor', element: 'dark', weight: 200, speed: 0.42, radius: 23, coins: 130, threat: 32,
       color: '#adb5bd', shape: 'square', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Review', traits: { shield: { hp: 80, stun: 150 }, audit: { cut: 0.15 } } },
         { name: 'Final Notice', speedMult: 1.25, traits: { audit: { cut: 0.15 }, counter: { every: 6, stun: 70 }, armor: { below: 30 } } },
       ],
-      desc: 'Boss of the Ringworks offices. Each striker type that hits it does 15% less from then on. Rotate.',
+      desc: 'Boss of the Ringworks offices. A hex-ink ledger mage. Each tower type that hits it does 15% less from then on. Rotate.',
     },
     rimeback: {
-      name: 'Rimeback', weight: 240, speed: 0.38, radius: 25, coins: 140, threat: 34,
+      name: 'Rimeback', element: 'ice', weight: 240, speed: 0.38, radius: 25, coins: 140, threat: 34,
       color: '#a2d2ff', shape: 'shell', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Frost', traits: { armor: { below: 40 }, frost: { every: 480, radius: 170, stun: 180 } } },
         { name: 'Blizzard', speedMult: 1.2, traits: { armor: { below: 50 }, frost: { every: 360, radius: 200, stun: 180 }, spawner: { every: 300, type: 'brick', count: 1 } } },
       ],
-      desc: 'Boss of the Lift. Very heavy. Its breath freezes nearby strikers for 3 seconds every 8.',
+      desc: 'Boss of the Lift. A glacier beast. Very heavy. Its breath freezes nearby towers for 3 seconds every 8. Fire melts it.',
     },
     hollow_ines: {
-      name: 'The Hollow Tactician', weight: 160, speed: 0.5, radius: 21, coins: 150, threat: 34,
+      name: 'The Hollow Tactician', element: 'dark', weight: 160, speed: 0.5, radius: 21, coins: 150, threat: 34,
       color: '#5a189a', shape: 'cloak', boss: true, stocks: 2, leakCost: 4,
       phases: [
         { name: 'Study', traits: { shield: { hp: 60, stun: 120, regrow: 900 }, recover: { count: 2 }, adapt: { every: 300 } } },
         { name: 'Checkmate', speedMult: 1.3, traits: { recover: { count: 3 }, adapt: { every: 200 }, blink: { every: 260, dist: 60 }, fade: { every: 300, dur: 70 } } },
       ],
-      desc: 'Boss of the Underdraft gate. Reads your defense: immune to whichever striker hits her most.',
+      desc: 'Boss of the Underdraft gate. Reads your defense: immune to whichever tower hits her most, and takes on the element that hurts her most.',
     },
     vane: {
-      name: 'Marrow Vane', weight: 200, speed: 0.45, radius: 26, coins: 200, threat: 45,
+      name: 'Marrow Vane', element: 'fire', weight: 200, speed: 0.45, radius: 26, coins: 200, threat: 45,
       color: '#8e44ad', shape: 'crown', boss: true, stocks: 3, leakCost: 4,
       phases: [
-        { name: 'The Champion', color: '#adb5bd',
+        { name: 'The Champion', element: 'fire', color: '#e85d04',
           traits: { shield: { hp: 120, stun: 150, regrow: 720 }, armor: { below: 40 }, metal: { percentScale: 0.7 } } },
-        { name: 'Second Wind', color: '#4cc9f0', speedMult: 1.6, weight: 140,
+        { name: 'Second Wind', element: 'shock', color: '#4cc9f0', speedMult: 1.6, weight: 140,
           traits: { counter: { every: 5, stun: 80 }, dash: { every: 140, dur: 35, mult: 3 }, resetOnce: { at: 80 }, blink: { every: 300, dist: 80 } } },
-        { name: 'The Fall', color: '#7b2cbf', weight: 230,
+        { name: 'The Fall', element: 'dark', color: '#7b2cbf', weight: 230,
           traits: { recover: { count: 99 }, grow: { perSec: 2, max: 320 }, weightAura: { radius: 110, amount: 50 }, spawner: { every: 220, type: 'brick', count: 1 }, armor: { below: 50 } } },
       ],
-      desc: 'Final boss. Three stocks. Shrugs off one beating, and in the last stock only a blast-line KO ends it.',
+      desc: 'Final boss. Three stocks, three elements: Fire, then Shock, then Dark. Shrugs off one beating, and in the last stock only a blast-line KO ends it.',
     },
   };
 
@@ -350,6 +350,7 @@
     const ph = def.phases ? def.phases[e.phase] : null;
     const t = (e.traits = buildTraits(def, e.phase, e.enraged));
     e.phaseName = ph ? ph.name : null;
+    if (ph && ph.element && !t.adapt) e.element = ph.element;
     e.color = (ph && ph.color) || def.color;
     e.baseWeight = ((ph && ph.weight) || def.weight) * modMul(ctx, 'weight') * (e.elite ? 1.35 : 1);
     e.baseSpeed = def.speed * ((ph && ph.speedMult) || 1) * modMul(ctx, 'speed') *
@@ -387,6 +388,8 @@
       hitstun: 0, stun: 0, freeze: 0, invuln: 0, airborne: false,
     };
     applyPhase(e, ctx);
+    // elemental tides (wave modifiers with infuse) give the whole wave one element
+    for (const m of waveMods(ctx)) if (m.infuse && !def.boss) { e.element = m.infuse; e.infused = true; }
     // The engine pays coins from def.coins; give elites and bounty waves
     // their own def copy so the payout is right.
     if (e.coins !== def.coins) e.def = Object.assign(Object.create(def), { coins: e.coins });
@@ -517,6 +520,15 @@
       if (ctx.text) ctx.text('FROST BREATH', e.x, e.y - 30, '#bde0fe');
       e.pulse = 30;
     }
+    if (t.adapt && every(t.adapt.every) && e.hitByEl) {
+      let bestEl = null, ne = 0;
+      for (const k in e.hitByEl) if (e.hitByEl[k] > ne) { ne = e.hitByEl[k]; bestEl = k; }
+      if (bestEl && bestEl !== e.element) {
+        e.element = bestEl;
+        const E = KD.ELEMENTS && KD.ELEMENTS[bestEl];
+        if (ctx.text && E) ctx.text('ATTUNED: ' + E.name.toUpperCase(), e.x, e.y - 48, E.color);
+      }
+    }
     if (t.adapt && every(t.adapt.every) && e.hitBy) {
       let best = null, n = 0;
       for (const k in e.hitBy) if (e.hitBy[k] > n) { n = e.hitBy[k]; best = k; }
@@ -595,6 +607,10 @@
 
     // adaptive bosses: track which striker types hit them
     const ttype = hit.tower && (hit.tower.type || (hit.tower.def && hit.tower.def.id));
+    if (t.adapt && hit.tower && KD.Elemental) {
+      const te = KD.Elemental.towerElement(hit.tower);
+      if (te) { e.hitByEl = e.hitByEl || {}; e.hitByEl[te.el] = (e.hitByEl[te.el] || 0) + 1; }
+    }
     if (ttype && (t.audit || t.adapt)) {
       e.hitBy = e.hitBy || {};
       const n = e.hitBy[ttype] || 0;

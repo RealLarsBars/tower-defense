@@ -103,6 +103,7 @@
     return { x: (tmpV.x + 1) / 2 * KD.W, y: (1 - tmpV.y) / 2 * KD.H };
   }
   R.project = project;
+  R.scene = () => scene;
 
   // ---------- arena ----------
   function skyTexture(c1, c2) {
@@ -481,6 +482,9 @@
     if (KD.StageRender && KD.StageRender.overlay) {
       try { KD.StageRender.overlay(g, G, project); } catch (err) { console.error('[KD] StageRender.overlay failed', err); }
     }
+    if (KD.ElementalRender && KD.ElementalRender.overlay) {
+      try { KD.ElementalRender.overlay(g, G, project); } catch (err) { console.error('[KD] ElementalRender.overlay failed', err); }
+    }
     // floating text
     for (const t of G.texts) {
       const s = project(t.x, t.y, 3);
@@ -544,6 +548,9 @@
     }
     syncTowers(G);
     syncEnemies(G);
+    if (KD.ElementalRender && KD.ElementalRender.sync) {
+      try { KD.ElementalRender.sync(THREE, G, R, towerObjs, enemyObjs); } catch (err) { console.error('[KD] ElementalRender.sync failed', err); }
+    }
     syncGhost(G, ui || {});
     camera.position.copy(camBase);
     camera.up.set(0, 1, 0);
