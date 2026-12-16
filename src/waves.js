@@ -344,6 +344,8 @@
         wave.groups.push(G(type, count, spacing, delay));
         delay += Math.round(count * spacing * (0.4 + rng() * 0.25));
       });
+      // Encore: a stage without a boss ends on a crowned elite, so the last wave still matters
+      if (last && !wave.boss && w >= 2 && wave.groups.length) { wave.groups[wave.groups.length - 1].elite = 1; wave.encore = true; }
       if (wave.boss) {
         const set = BOSSES.find((b) => b[0] === boss) || [boss];
         set.forEach((b, i) => wave.groups.push(G(b, 1, 0, Math.max(4 * S, delay * 0.6) + i * 40)));
@@ -351,6 +353,7 @@
         const list = Array.isArray(mini) ? mini : [mini];
         list.forEach((m, i) => wave.groups.push(G(m, 1, 0, Math.max(4 * S, delay * 0.5) + i * 40)));
       }
+      if (!wave.name && wave.encore) wave.name = 'Encore';
       if (!wave.name) {
         const bucket = k === 1 ? 'open' : last ? 'late' : 'mid';
         const main = E[picks[picks.length - 1]];

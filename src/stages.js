@@ -185,8 +185,8 @@
     rod: ['Lightning Rod', 'Charges up and strikes: +18% to nearby enemies and Zappers nearby get supercharged. Launch an enemy into a charged rod to set it off early.'],
     windlane: ['Wind Lane', 'Blows launched enemies sideways into the gaps. A Gale aimed with the wind doubles it.'],
     thinice: ['Thin Ice', 'Cracks under heavy landings, Spiker hits and big Slugger hits. Third crack opens a hole on the path.'],
-    swinger: ['Swinging Cargo', 'Sweeps across the lanes and smacks every enemy it passes.'],
-    anchor: ['The Great Anchor', 'Swings across the lower lanes and clangs every enemy it passes toward the edge.'],
+    swinger: ['Swinging Cargo', 'Sweeps across the lanes and smacks every enemy it passes. Towers under its arc get stunned too.'],
+    anchor: ['The Great Anchor', 'Swings across the lower lanes and clangs every enemy it passes toward the edge. Towers under its arc get stunned too.'],
     vortex: ['Downdraft', 'Pulls launched and recovering enemies into the void. A Gale blowing into it spins it up.'],
     bell: ['The Final Bell', 'Launch an enemy into it: BONG. Every enemy on stage takes 10% and is stunned.'],
     grabber: ['Called Shot', 'Grabbers set to throw toward the edge aim at the nearest stage target instead (buoys, bulbs, plates, rods, the bell, vortices) while the enemy is under 90%.'],
@@ -624,6 +624,14 @@
           say(ctx, el.look === 'anchor' ? 'CLANG!' : 'WHAM!', e.x, e.y - 26, '#ffd166');
           ctx.shake(3);
         }
+      }
+      // it doesn't care whose side you're on: towers under the arc get bonked
+      for (const t of towersNear(ctx, p.x, p.y, el.r + 12)) {
+        t._swingCd = t._swingCd || {};
+        if ((t._swingCd[el.i] || -1e9) > ST.frame - 240) continue;
+        t._swingCd[el.i] = ST.frame;
+        ctx.stunTower(t, 75);
+        say(ctx, 'BONK! STUNNED', t.x, t.y - 28, '#ff9f9f');
       }
     },
   };

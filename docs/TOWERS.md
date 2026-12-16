@@ -85,7 +85,7 @@ Drops traps on the path in its range. Traps work while it reloads. Targeting: Fi
 
 ### Tether (`tether`) · $115 · chapter 4
 
-Fires a chain hook that drags an enemy back toward it. Targeting: First, Heaviest, High %, Boss.
+Fires a chain hook that drags an enemy back toward it. Targeting: First, Heaviest, High %, Boss. Past 200% the hook flings the enemy toward the nearest edge instead of pulling, so a wave never stalls on it.
 
 - **Reel**: Long Chain ($60): Range +50 px, pull +30 px. → Reel In ($110): Pulled enemies are stunned for 40 frames on arrival. → Double Hook ($240): Hooks 2 enemies at once and slams them together for 12% each.
 - **Ballast**: Lighten ($60): Hooked enemies are 20% lighter for 5 seconds. → Hollow ($120): Lighten becomes 35% and lasts 8 seconds. → Featherweight ($250): Lighten becomes 60% and also works on bosses and armored enemies.

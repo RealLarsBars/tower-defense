@@ -472,6 +472,13 @@
     G.stocks -= lost; G.stocksLost += lost;
     G.ctx.shake(10);
     fx('leak', e.x, e.y);
+    // Rally: the first stock lost in a wave pays out, so one leak doesn't snowball into a lost run
+    if (G.stocks > 0 && G.rallyWave !== G.wave) {
+      G.rallyWave = G.wave;
+      const rally = 30 + 8 * G.wave;
+      G.coins += rally;
+      floatText('RALLY +' + rally, KD.W / 2, 110, '#ffd166', 1.3);
+    }
     KD.emit('leak', { enemy: e, lost });
     if (G.stocks <= 0) endRun(false);
   }
@@ -716,7 +723,16 @@
   }
 
   // ---------- waves ----------
+  // Call the next wave while the current one is still on the field, once
+  // every enemy of it has spawned. Pays the wave bonus now plus a rush bonus.
+  Game.canCallEarly = () => !!G && !G.over && G.phase === 'wave' && !G.schedule.length && G.wave + 1 < G.waves.length;
+  Game.earlyBonus = () => (G ? 15 + 4 * G.wave : 0);
   Game.startWave = function () {
+    if (Game.canCallEarly()) {
+      const rush = Game.earlyBonus();
+      endWave(rush);
+      G.autoTimer = 0;
+    }
     if (!G || G.phase !== 'build' || G.over) return false;
     const w = G.waves[G.wave];
     if (!w) return false;
@@ -735,16 +751,17 @@
     return true;
   };
 
-  function endWave() {
+  function endWave(rush) {
+    rush = rush || 0;
     G.phase = 'build';
     G.waveMods = [];
     const w = G.wave;
     G.wave++;
     const bonus = Math.round((35 + 8 * w) * G.mods.waveBonusMult);
     const interest = Math.floor(G.coins * G.mods.interestRate);
-    G.coins += bonus + interest;
-    floatText('Wave clear +' + (bonus + interest), KD.W / 2, 80, '#90f1ef', 1.4);
-    KD.emit('waveEnd', { wave: w + 1, total: G.waves.length, bonus, interest });
+    G.coins += bonus + interest + rush;
+    floatText((rush ? 'Rush! +' : 'Wave clear +') + (bonus + interest + rush), KD.W / 2, 80, rush ? '#ffd166' : '#90f1ef', 1.4);
+    KD.emit('waveEnd', { wave: w + 1, total: G.waves.length, bonus, interest, rush });
     if (G.wave >= G.waves.length) { endRun(true); return; }
     if (window.Progress && Progress.saveRunState) {
       try { Progress.saveRunState(Game.snapshot()); } catch (err) { console.error(err); }

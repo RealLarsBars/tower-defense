@@ -884,6 +884,9 @@
         if (sp.lighten && (!isBoss(o) || sp.lighten.affectsBoss) && (!isArmored(o) || sp.lighten.affectsArmor)) {
           setStatus(o, 'lighten', sp.lighten.duration, function (k) { k.weightMult = Math.min(k.weightMult, sp.lighten.weightMult); });
         }
+        // Past the overflow line the hook flings instead of pulls, so a
+        // Tether alone can't hold an enemy at 999% forever.
+        if (pctOf(o) >= OVERFLOW.pct) { doHit(t, o, { baseKb: 20, launch: 'toward_edge' }, ctx); return; }
         setStatus(o, 'pulled', 60);
         doHit(t, o, { baseKb: s.pullDistance * 0.3, kbGrowth: 0, launch: 'pull', stun: sp.arriveStun || 0 }, ctx);
       });

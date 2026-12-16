@@ -67,7 +67,15 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 
 `KD.on(name, fn)`: `runStart, waveStart, waveEnd, bossSpawn, enemyKO, leak, towerPlaced, towerSold, runEnd`.
 
+## Run flow
+
+- Wave clear pays `35 + 8 * wave` (times `mods.waveBonusMult`).
+- **Rush**: once every enemy of the current wave has spawned, N (or the wave button) sends the next wave now. It pays that wave's clear bonus plus `15 + 4 * wave`. `Game.canCallEarly()`, `Game.earlyBonus()`. `waveEnd` carries `rush`.
+- **Rally**: the first stock lost in a wave pays `30 + 8 * wave` coins, so one leak doesn't snowball.
+- **Encore**: story stages without a boss end on a wave with a crowned elite.
+- **Launch preview** (render.js): while placing or with a striker selected, arrows on the path in range show its launch direction. Green means the edge is within 130 px (a KO lane), yellow within 260 px.
+
 ## Controls
 
-Space or P pause, B boss key, N next wave, F speed (1x/2x/3x), 1-9 pick a striker, Esc cancel, X sell,
+Space or P pause, B boss key, N next wave (or rush it once the current wave has fully spawned), F speed (1x/2x/3x), 1-9 pick a striker, Esc cancel, X sell,
 right-click cancels. The game pauses itself when the tab is hidden or loses focus.
