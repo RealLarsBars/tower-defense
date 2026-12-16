@@ -226,30 +226,33 @@
 
     // Keeper token and Pip
     token = new THREE.Group();
-    const body = mesh(new THREE.CylinderGeometry(0.75, 1.0, 1.8, 12), 0xf5f5f5, 1.12);
-    body.position.y = 0.9;
-    const scarf = mesh(new THREE.TorusGeometry(0.72, 0.22, 6, 14), 0xef476f, 1.1);
-    scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.75;
-    const head = mesh(new THREE.SphereGeometry(0.75, 14, 10), 0xffd8b0, 1.1);
-    head.position.y = 2.45;
-    const cap = mesh(new THREE.SphereGeometry(0.8, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xef476f, 1.06);
-    cap.position.y = 2.55;
+    if (KD.buildKeeperMesh) {
+      // the Keeper is a wizard (src/keeper-model.js)
+      const wiz = KD.buildKeeperMesh(THREE, mesh);
+      wiz.scale.setScalar(0.85);
+      token.add(wiz);
+      token.userData.wiz = wiz;
+    } else {
+      const body = mesh(new THREE.CylinderGeometry(0.75, 1.0, 1.8, 12), 0xf5f5f5, 1.12);
+      body.position.y = 0.9;
+      const head = mesh(new THREE.SphereGeometry(0.75, 14, 10), 0xffd8b0, 1.1);
+      head.position.y = 2.45;
+      token.add(body, head);
+    }
     const eyeM = new THREE.MeshBasicMaterial({ color: INK });
-    [-0.25, 0.25].forEach((dx) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), eyeM); e.position.set(dx, 2.5, 0.68); token.add(e); });
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.1, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03;
-    token.add(body, scarf, head, cap);
     token.userData.shadow = shadow;
     scene.add(token, shadow);
 
-    pip = new THREE.Group();
-    const pb = mesh(new THREE.SphereGeometry(0.45, 12, 10), 0x54a0ff, 1.12);
-    const ant = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 4), 0xdfe6e9, 0);
-    ant.position.y = 0.6;
-    const bulb = mesh(new THREE.SphereGeometry(0.14, 8, 6), 0xffd166, 0);
-    bulb.position.y = 0.88;
-    const pe = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), eyeM); pe.position.set(0, 0.08, 0.4);
-    pip.add(pb, ant, bulb, pe);
+    if (KD.buildPipMesh) {
+      pip = KD.buildPipMesh(THREE, mesh);
+    } else {
+      pip = new THREE.Group();
+      const pb = mesh(new THREE.SphereGeometry(0.45, 12, 10), 0x54a0ff, 1.12);
+      const pe = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), eyeM); pe.position.set(0, 0.08, 0.4);
+      pip.add(pb, pe);
+    }
     scene.add(pip);
 
     // selection ring and "next fight" arrow
@@ -465,7 +468,10 @@
   function stepWalk(dt) {
     if (!walking) return;
     const w = walking;
-    w.d = Math.min(w.len, w.d + w.speed * dt * (walkQueue.length ? 1.6 : 1));
+    // ease in at the start of a walk and ease out into the next stage
+    const edge = Math.min(w.d, w.len - w.d);
+    const easeMul = walkQueue.length ? 1 : Math.max(0.3, Math.min(1, edge / 3 + 0.3));
+    w.d = Math.min(w.len, w.d + w.speed * dt * (walkQueue.length ? 1.6 : 1) * easeMul);
     let d = w.d, i = 1;
     while (i < w.pts.length - 1 && d > w.pts[i].distanceTo(w.pts[i - 1])) { d -= w.pts[i].distanceTo(w.pts[i - 1]); i++; }
     const a = w.pts[i - 1], b = w.pts[i];
@@ -473,9 +479,18 @@
     token.position.copy(a).lerp(b, Math.min(1, d / seg));
     // hop: little bounces on bridges, one arc on island hops
     const hopLen = w.bridge ? 2 : w.len;
-    token.position.y += Math.abs(Math.sin((w.d / hopLen) * Math.PI)) * (w.bridge ? 0.7 : 1.6);
+    const hop = Math.abs(Math.sin((w.d / hopLen) * Math.PI));
+    token.position.y += hop * (w.bridge ? 0.7 : 1.6);
+    token.userData.hop = hop;
     const dx = b.x - a.x, dz = b.z - a.z;
-    if (dx || dz) token.rotation.y = Math.atan2(dx, dz);
+    if (dx || dz) {
+      // turn with an eased spring instead of snapping
+      const want = Math.atan2(dx, dz);
+      let diff = want - token.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      token.rotation.y += diff * Math.min(1, dt * 10);
+    }
     if (w.d >= w.len) {
       cur = w.to;
       token.position.copy(nodes[cur].pos);
@@ -751,6 +766,8 @@
     sh.visible = !walking || !walking.bridge;
     pip.position.set(token.position.x + Math.cos(t * 2) * 1.8, token.position.y + 2.6 + Math.sin(t * 4) * 0.25, token.position.z + Math.sin(t * 2) * 1.8);
     pip.rotation.y = -t * 2;
+    if (pip.userData.animate) pip.userData.animate(t);
+    if (token.userData.wiz) token.userData.wiz.userData.animate(t, !!walking, walking ? token.userData.hop : 0);
 
     // ring under the selected stage, arrow above the next uncleared stage
     const here = walking ? walking.to : cur;
@@ -758,7 +775,14 @@
     ring.scale.setScalar((nodes[here].stage.boss ? 1.25 : 1) * (1 + Math.sin(t * 5) * 0.05));
     const nx = nodes.findIndex((n, i) => n.open && !starsOf(i) && !n.stage.endless);
     arrow.visible = nx >= 0 && nx !== here;
-    if (arrow.visible) { arrow.position.copy(nodes[nx].pos); arrow.position.y += 5 + Math.sin(t * 4) * 0.5; arrow.rotation.y = t * 2; }
+    if (arrow.visible) {
+      // bouncing arrow: eased arc, squash where it "lands", stretch as it leaves
+      const bb = Math.abs(Math.sin(t * 3));
+      arrow.position.copy(nodes[nx].pos); arrow.position.y += 4.4 + bb * 1.3;
+      const sqA = bb < 0.25 ? -(0.25 - bb) * 1.4 : (bb - 0.25) * 0.15;
+      if (KD.Anim) KD.Anim.squash(arrow, sqA);
+      arrow.rotation.y = t * 2;
+    }
     nodes.forEach((n, i) => { n.pad.scale.setScalar(i === hover ? 1.12 : 1); });
 
     // camera follows the token, with a drag offset

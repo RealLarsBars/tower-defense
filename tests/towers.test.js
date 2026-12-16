@@ -4,6 +4,9 @@
 'use strict';
 var assert = require('assert');
 var T = require('../src/towers.js');
+var THREE0 = require('../vendor/three.min.js'); globalThis.THREE = THREE0;
+require('../src/anim.js');
+require('../src/tower-models.js');
 var KD = globalThis.KD;
 var THREE = require('../vendor/three.min.js');
 var R = { toonMesh: function (g, c) { return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c })); } };

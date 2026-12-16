@@ -1,0 +1,55 @@
+/* Knockout Defense: animation principles for the UI.
+ * Ease in/out on every move, overshoot + settle (follow-through) on hovers and
+ * pop-ins, squash on press and stretch on release, and staggered children
+ * (overlap) when a panel opens. Loaded after menus.css. */
+:root {
+  --kd-ease-out-back: cubic-bezier(.34, 1.56, .64, 1);   /* overshoot then settle */
+  --kd-ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --kd-ease-in: cubic-bezier(.55, 0, 1, .45);
+}
+
+/* buttons, tabs, cards, pills: springy hover, squash on press */
+body .kd-btn, body .kdh-btn, body .kdh-tab, body .kdh-card, body .kdh-pill, body .kdh-tog, body .kd-tower, body .kdo-card button, body .kds-choices button {
+  transition: transform .28s var(--kd-ease-out-back), box-shadow .28s var(--kd-ease-out-back), background .2s var(--kd-ease-in-out), filter .2s var(--kd-ease-in-out);
+  transform-origin: 50% 100%;
+}
+body .kd-btn:active:not([disabled]), body .kdh-btn:active:not(:disabled), body .kdo-card button:active, body .kds-choices button:active {
+  transform: translate(2px, 2px) scale(1.07, .88);   /* squash */
+  box-shadow: 1px 1px 0 #0b0b14;
+  transition-duration: .07s;                          /* fast in, springy out */
+  transition-timing-function: var(--kd-ease-in);
+}
+body .kd-tower:active { transform: translateX(3px) scale(1.04, .92); transition-duration: .07s; }
+
+/* panels: squash-and-stretch pop with follow-through, contents arrive a beat later (overlap) */
+@keyframes kdaPop {
+  0%   { transform: scale(.5, .3) translateY(30px); opacity: 0; }
+  45%  { transform: scale(1.08, .94); opacity: 1; }
+  65%  { transform: scale(.97, 1.04); }
+  82%  { transform: scale(1.01, .99); }
+  100% { transform: none; }
+}
+@keyframes kdaRise {
+  0%   { transform: translateY(14px) scale(.96); opacity: 0; }
+  70%  { transform: translateY(-3px) scale(1.01); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+body .kd-panel, body .kds-box:not(.narr) { animation: kdaPop .55s var(--kd-ease-in-out) both; transform-origin: 50% 70%; }
+body .kd-panel > *, body .kds-box:not(.narr) > * { animation: kdaRise .45s var(--kd-ease-in-out) both; }
+body .kd-panel > *:nth-child(1), body .kds-box > *:nth-child(1) { animation-delay: .10s; }
+body .kd-panel > *:nth-child(2), body .kds-box > *:nth-child(2) { animation-delay: .15s; }
+body .kd-panel > *:nth-child(3), body .kds-box > *:nth-child(3) { animation-delay: .20s; }
+body .kd-panel > *:nth-child(4), body .kds-box > *:nth-child(4) { animation-delay: .25s; }
+body .kd-panel > *:nth-child(n+5), body .kds-box > *:nth-child(n+5) { animation-delay: .30s; }
+
+/* dialogue box slides in with ease-out and a small settle */
+@keyframes kdaSlide { 0% { transform: translateY(40px); opacity: 0; } 70% { transform: translateY(-4px); opacity: 1; } 100% { transform: none; } }
+body .kds-overlay .kds-box { animation: kdaSlide .4s var(--kd-ease-in-out) both; }
+
+/* looping bobs and pings: always eased, with a little squash at the bottom */
+@keyframes kdmBob { 0%, 100% { transform: translateY(0) scale(1.06, .94); } 15% { transform: translateY(-1px) scale(1); } 50% { transform: translateY(-4px) rotate(-6deg) scale(.97, 1.04); } }
+@keyframes kdmPing { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.4, 1.25); } 60% { transform: scale(1.2, 1.32); } }
+
+@media (prefers-reduced-motion: reduce) {
+  body *, body *::before, body *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

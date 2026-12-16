@@ -6,6 +6,7 @@
 <title>Knockout Defense</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="menus.css">
+<link rel="stylesheet" href="anim.css">
 </head>
 <body>
 <div id="kd-root">
@@ -28,11 +29,14 @@
   var scripts = [
     'src/engine/core.js',
     'vendor/three.min.js',
+    'src/anim.js',
     // feature files from the other threads; missing ones are skipped
     '?src/progress.js',
     '?src/hub.js',
     '?src/perk-tree.js',
     '?src/towers.js',
+    '?src/tower-models.js',
+    '?src/keeper-model.js',
     '?src/enemies.js',
     '?src/waves.js',
     '?src/enemy-models.js',
