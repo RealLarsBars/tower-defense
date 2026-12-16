@@ -35,8 +35,17 @@
     jammed:    { name: 'Static',        icon: '⚡', desc: 'Towers recover 25% slower.', flags: { towerSlow: 1.25 }, difficulty: 2 },
     elite:     { name: 'Elite Squad',   icon: '♛',  desc: 'Each group has a crowned elite: heavier, 3x coins, costs 2 stocks.', spawn: { elites: 1 }, difficulty: 2 },
     stampede:  { name: 'Stampede',      icon: '≡',  desc: 'Enemies come in a tight rush.', spawn: { spacing: 0.45 }, difficulty: 2 },
+    // elemental tides: every enemy in the wave takes on one element (resists it,
+    // uses its attack). Bosses keep their own.
+    ember_tide:  { name: 'Ember Tide',  icon: '▲', infuse: 'fire',   desc: 'Every enemy is Fire: they drop embers that scorch towers. Ice and Poison towers shine.', difficulty: 2 },
+    frost_tide:  { name: 'Frost Front', icon: '❄', infuse: 'ice',    desc: 'Every enemy is Ice: their frost aura chills towers. Bring Fire.', difficulty: 2 },
+    thunderhead: { name: 'Thunderhead', icon: 'ϟ', infuse: 'shock',  desc: 'Every enemy is Shock: they zap nearby towers. Ice grounds them.', difficulty: 2 },
+    eclipse:     { name: 'Eclipse',     icon: '☾', infuse: 'dark',   desc: 'Every enemy is Dark: they hex towers to hit softer. Shock lights them up.', difficulty: 2 },
+    miasma:      { name: 'Miasma',      icon: '☁', infuse: 'poison', desc: 'Every enemy is Poison and bursts into spores when KO\'d. Dark devours them; Fire makes them explode.', difficulty: 2 },
   };
   for (const id in WAVE_MODS) WAVE_MODS[id].id = id;
+  const TIDE_FOR = { fire: 'ember_tide', ice: 'frost_tide', shock: 'thunderhead', dark: 'eclipse', poison: 'miasma' };
+  const isTide = (m) => !!(WAVE_MODS[m] && WAVE_MODS[m].infuse);
 
   // ------------------------------------------------------------- helpers
   const G = (type, count, spacing, delay, extra) => Object.assign({ type, count, spacing, delay: delay || 0 }, extra);
@@ -55,20 +64,20 @@
 
     // Act 2: tricks
     { name: 'Quick Feet', modifiers: ['rush'], groups: [G('sprinter', 8, 60), G('guard', 3, 120, 4 * S)] },
-    { name: 'Field Medics', groups: [G('blob', 10, 40), G('mender', 2, 240, 2 * S), G('armored', 3, 150, 5 * S)] },
+    { name: 'Field Medics', modifiers: ['thunderhead'], groups: [G('blob', 10, 40), G('mender', 2, 240, 2 * S), G('armored', 3, 150, 5 * S)] },
     { name: 'Hive', mini: 'hive', modifiers: ['feather'], groups: [G('floater', 6, 70), G('splitter', 4, 120, 3 * S), G('hive', 1, 0, 6 * S)] },
-    { name: 'Weighed Down', modifiers: ['heavy'], groups: [G('anchor', 2, 300), G('brick', 4, 120, S), G('blob', 12, 35, 2 * S), G('shade', 4, 100, 6 * S)] },
+    { name: 'Weighed Down', modifiers: ['heavy', 'miasma'], groups: [G('anchor', 2, 300), G('brick', 4, 120, S), G('blob', 12, 35, 2 * S), G('shade', 4, 100, 6 * S)] },
     { name: 'The Conductor', boss: 'conductor', modifiers: ['bounty'], groups: [G('sprinter', 6, 50), G('mender', 2, 200, 2 * S), G('conductor', 1, 0, 5 * S)] },
 
     // Act 3: pressure
-    { name: 'Glass Cannons', modifiers: ['glass', 'swarm'], groups: [G('bit', 12, 30), G('berserker', 4, 120, 3 * S), G('popper', 4, 100, 5 * S)] },
-    { name: 'Underground', groups: [G('mole', 6, 90), G('mirror', 3, 140, 3 * S), G('guard', 4, 100, 5 * S)] },
+    { name: 'Glass Cannons', modifiers: ['glass', 'swarm', 'ember_tide'], groups: [G('bit', 12, 30), G('berserker', 4, 120, 3 * S), G('popper', 4, 100, 5 * S)] },
+    { name: 'Cold Ground', modifiers: ['frost_tide'], groups: [G('mole', 6, 90), G('mirror', 3, 140, 3 * S), G('guard', 4, 100, 5 * S)] },
     { name: 'The Duelist', mini: 'duelist', modifiers: ['jammed'], groups: [G('jammer', 2, 240), G('sprinter', 8, 50, S), G('duelist', 1, 0, 6 * S)] },
     { name: 'Warmed Up', modifiers: ['headstart', 'elite'], groups: [G('brick', 4, 120), G('chrome', 4, 120, 2 * S), G('ferry', 2, 240, 5 * S)] },
     { name: 'Gale and Ember', boss: 'gale', modifiers: ['regen'], groups: [G('blob', 10, 40), G('gale', 1, 0, 3 * S), G('ember', 1, 0, 3 * S + 40), G('mender', 2, 300, 6 * S)] },
 
     // Act 4: everything
-    { name: 'Fog Bank', modifiers: ['fog'], groups: [G('shade', 6, 80), G('mole', 4, 120, 2 * S), G('regenerator', 5, 90, 4 * S)] },
+    { name: 'Fog Bank', modifiers: ['fog', 'eclipse'], groups: [G('shade', 6, 80), G('mole', 4, 120, 2 * S), G('regenerator', 5, 90, 4 * S)] },
     { name: 'Stampede', modifiers: ['stampede', 'rush'], groups: [G('blob', 20, 30), G('sprinter', 10, 30, 3 * S), G('brute', 2, 200, 6 * S)] },
     { name: 'Bounce House', mini: 'rubber', modifiers: ['feather', 'elite'], groups: [G('bouncer', 10, 50), G('floater', 8, 60, 2 * S), G('warden', 1, 0, 4 * S), G('rubber', 1, 0, 7 * S)] },
     { name: 'Last Stand', modifiers: ['shielded', 'tough'], groups: [G('armored', 5, 100), G('anchor', 2, 200, S), G('jammer', 2, 200, 3 * S), G('chrome', 5, 90, 5 * S), G('splitter', 5, 90, 7 * S)] },
@@ -137,7 +146,7 @@
     const modIds = Object.keys(WAVE_MODS).filter((m) => !(n < 8 && (m === 'swarm' || m === 'sudden' || m === 'fog')));
     while (wave.modifiers.length < modCount) {
       const m = pick(rng, modIds);
-      if (!wave.modifiers.includes(m)) wave.modifiers.push(m);
+      if (!wave.modifiers.includes(m) && !(isTide(m) && wave.modifiers.some(isTide))) wave.modifiers.push(m);
     }
     const modDifficulty = wave.modifiers.reduce((s, m) => s + (WAVE_MODS[m].difficulty || 0), 0);
     budget *= 1 - Math.min(0.3, modDifficulty * 0.04);
@@ -249,6 +258,9 @@
     '7-3': ['low_gravity'], '8-1': ['low_gravity'], '8-2': ['low_gravity'], '8-3': ['low_gravity'],
   };
 
+  // each world's ley-line element (matches KD.Elemental.AMBIENT by arena)
+  const WORLD_ELEMENT = { 1: 'fire', 2: 'poison', 3: 'ice', 4: 'poison', 5: 'shock', 6: 'ice', 7: 'dark', 8: 'dark' };
+
   const WAVE_NAMES = {
     open: ['Warm-Up', 'First Bell', 'Opening Round', 'Feeling Out'],
     mid: ['Pressure', 'Crossfire', 'Mixed Bag', 'Pile-Up', 'Second Round', 'Momentum', 'Scramble'],
@@ -270,7 +282,10 @@
     const pool = Array.from(new Set([].concat(storyEnemies, prevPool, debut ? [debut] : []))).filter((t) => E[t] && !isSpecial(t));
     const blocked = new Set();
     for (const m of STAGE_MODS[id] || []) for (const x of STORY_OVERLAP[m] || []) blocked.add(x);
-    const modPool = Object.keys(WAVE_MODS).filter((m) => !blocked.has(m) && !(w < 4 && (m === 'sudden' || m === 'swarm' || m === 'fog')));
+    const modPool = Object.keys(WAVE_MODS).filter((m) => !blocked.has(m) && !isTide(m) && !(w < 4 && (m === 'sudden' || m === 'swarm' || m === 'fog')));
+    // from world 2 on, one wave per stage rides the world's elemental tide
+    const tide = w >= 2 && WORLD_ELEMENT[w] ? TIDE_FOR[WORLD_ELEMENT[w]] : null;
+    const tideWave = tide ? Math.max(2, Math.ceil(waveCount * 0.5) + (s - 2)) : 0;
     const mini = STAGE_MINIS[id];
     const miniWave = mini ? (Array.isArray(mini) ? waveCount : Math.ceil(waveCount * 0.6)) : 0;
     const waves = [];
@@ -300,6 +315,7 @@
         wave.modifiers.push(pick(rng, modPool));
         if (w >= 7 && rng() < 0.35) { const m2 = pick(rng, modPool); if (!wave.modifiers.includes(m2)) wave.modifiers.push(m2); }
       }
+      if (k === tideWave && !wave.boss) wave.modifiers.unshift(tide);
       const modDiff = wave.modifiers.reduce((a, m) => a + (WAVE_MODS[m].difficulty || 0), 0);
       budget *= 1 - Math.min(0.3, modDiff * 0.05);
 
