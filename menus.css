@@ -566,3 +566,16 @@ body .kdo-pop .kd-btn:not(.kd-small) { font-size: 15px; }
 body .kdo-hint { font-family: var(--kd-body); font-weight: 500; color: #d8cbe8; font-size: 13px; text-shadow: 0 1px 0 var(--kd-ink), 0 0 6px #000; }
 body .kdo-toast { font-family: var(--kd-caps); font-weight: 400; font-size: 17px; color: #ffe9c2; border: 2px solid var(--kd-ink); border-radius: 3px;
   background: var(--kd-grain), radial-gradient(ellipse at 50% 20%, var(--kd-seal-hi), var(--kd-seal) 60%, #7e1a2b); box-shadow: 0 4px 0 #0007; }
+
+/* ---------- dialogue skip plaque (PR 13) ---------- */
+body .kds-overlay .kds-skip { position: absolute; right: 12px; top: -16px; padding: 3px 12px; border: 2px solid var(--kd-ink); border-radius: 12px;
+  background: linear-gradient(180deg, var(--kd-gold-hi), var(--kd-gold) 55%, var(--kd-gold-lo)); color: var(--kd-sepia); cursor: pointer;
+  font: 400 14px var(--kd-caps); box-shadow: 0 3px 0 var(--kd-ink); transition: transform .15s cubic-bezier(.2,.9,.3,1.4); }
+body .kds-overlay .kds-skip:hover { transform: translateY(-2px) scale(1.05); }
+body .kds-overlay .kds-skip:active { transform: translateY(1px) scale(1.06, .9); transition-duration: .06s; }
+
+/* ---------- sound toggle, quick-break tag (PR 13) ---------- */
+body #kd-side .kd-ctrl .kd-small { min-width: 27px; padding: 6px 4px; }
+body #kd-side .kd-ctrl .kd-go { font-size: 13px; padding: 7px 4px; }
+body #kd-side .kd-ctrl .kd-snd.on .kdg { --kdg-fill: var(--kd-gold-hi); }
+body #kd-side .kd-quick .kdg { width: 15px; height: 15px; margin-right: 4px; --kdg-fill: var(--kd-gold); --kdg-fill2: var(--kd-gold-lo); }

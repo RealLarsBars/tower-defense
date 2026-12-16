@@ -204,6 +204,13 @@
       textEl = el('div', 'kds-text', '');
       box.appendChild(textEl);
       box.appendChild(el('div', 'kds-hint', line.choice ? '↑↓ + Enter' : 'click / Enter · Esc skip'));
+      // a real Skip button, so nobody has to know about Esc to get past a scene
+      if (!line.choice) {
+        const sk = el('button', 'kds-skip', 'Skip ▸▸');
+        sk.title = 'Skip this scene (Esc)';
+        sk.addEventListener('click', (ev) => { ev.stopPropagation(); skip(); });
+        box.appendChild(sk);
+      }
       if (line.choice) {
         box.className = 'kds-box';
         box.appendChild(portrait('keeper'));

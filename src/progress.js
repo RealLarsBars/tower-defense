@@ -154,6 +154,10 @@
       test: function (s) { return s.stats.kos >= 1; } },
     { id: 'wave5',     name: 'Warmed Up',      gears: 30,  desc: 'Clear wave 5 in any run.',
       test: function (s, r) { return r && r.wavesCleared >= 5; } },
+    { id: 'coffee',    name: 'Coffee Break',   gears: 60,  desc: 'Win a Quick Break run.',
+      test: function (s, r) { return r && r.won && r.quick; } },
+    { id: 'boons5',    name: 'Well Supplied',  gears: 80,  desc: 'Win a run holding 5 boons.',
+      test: function (s, r) { return r && r.won && r.boons >= 5; } },
     { id: 'firstBoss', name: 'Bruiser Down',   gears: 60,  desc: 'KO a boss.',
       test: function (s) { return s.stats.bossKOs >= 1; } },
     { id: 'firstWin',  name: 'Champion',       gears: 150, desc: 'Win a run on any difficulty.',
@@ -499,7 +503,11 @@
       timeMs: result.timeMs | 0,
       // Story stages keep their own stars, so they pay XP and gears here but
       // don't touch free-play records or stars.
-      story: !!(result.story || result.stageId)
+      story: !!(result.story || result.stageId),
+      // Quick Break runs (6 waves) pay like a short run and keep their own
+      // best, so they don't hand out the 20-wave stars.
+      quick: !!result.quick && !(result.story || result.stageId),
+      boons: (result.boons || []).length
     };
     var diff = byId(DIFFICULTIES, r.difficultyId) || DIFFICULTIES[1];
     var cfg = getRunConfig(r.arenaId, r.difficultyId, r.mutatorIds);
@@ -507,10 +515,16 @@
     var rankBefore = rankInfo(s.xp);
 
     // Records and stars (free play only)
-    var record = r.story ? { stars: 0, bestWave: 0, wins: 0 } : rec(s, r.arenaId, r.difficultyId);
+    var record = r.story || r.quick ? { stars: 0, bestWave: 0, wins: 0 } : rec(s, r.arenaId, r.difficultyId);
+    if (r.quick) {
+      var q = s.quick || (s.quick = {});
+      var qk = r.arenaId + ':' + r.difficultyId;
+      q[qk] = q[qk] || { wins: 0, best: 0 };
+      if (r.won) { q[qk].wins++; if (r.timeMs && (!q[qk].best || r.timeMs < q[qk].best)) q[qk].best = r.timeMs; }
+    }
     var newBestWave = r.wavesCleared > record.bestWave;
     record.bestWave = Math.max(record.bestWave, r.wavesCleared);
-    var stars = r.story ? 0 : starsFor(r, cfg.stocks);
+    var stars = r.story || r.quick ? 0 : starsFor(r, cfg.stocks);
     var newStars = Math.max(0, stars - record.stars);
     record.stars = Math.max(record.stars, stars);
     if (r.won) {
@@ -536,7 +550,7 @@
     s.stats.gearsEarned += gears;
     s.stats.playMs += r.timeMs;
 
-    s.history.unshift({ at: Date.now(), story: r.story, arenaId: r.arenaId, difficultyId: r.difficultyId, mutatorIds: r.mutatorIds,
+    s.history.unshift({ at: Date.now(), story: r.story, quick: r.quick, arenaId: r.arenaId, difficultyId: r.difficultyId, mutatorIds: r.mutatorIds,
       wavesCleared: r.wavesCleared, won: r.won, stars: stars, kos: r.kos, gears: gears });
     s.history.length = Math.min(s.history.length, 20);
 

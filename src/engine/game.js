@@ -80,7 +80,8 @@
         cooldownMult: num(m.cooldownMult, 1), rangeMult: num(m.rangeMult, 1),
         critChance: num(m.critChance, 0), critMult: num(m.critMult, 1.6),
         staleDecayMult: num(m.staleDecayMult, 1), highPercentKbBonus: num(m.highPercentKbBonus, 0),
-        koCoinMult: 1.35 * num(m.koCoinMult, 1), // base KO pay is 1.35x the enemy's listed coins sellRefund: 0.7 + num(m.sellRefund, 0),
+        koCoinMult: 1.35 * num(m.koCoinMult, 1), // base KO pay is 1.35x the enemy's listed coins
+        sellRefund: 0.7 + num(m.sellRefund, 0),
         interestRate: num(m.interestRate, 0), rerolls: num(m.rerolls, 0),
         upgradeChoices: 3 + num(m.upgradeChoices, 0), costMult: num(m.costMult, 1), waveBonusMult: num(m.waveBonusMult, 1),
         shieldDmgMult: num(m.shieldDmgMult, 1), stockOnBossKO: num(m.stockOnBossKO, 0),
@@ -128,6 +129,17 @@
     }));
   }
 
+  // Quick Break: a free-play run cut to 6 waves for a short break. It samples
+  // the 20-wave list (1, 3, 5 boss, 7, 9, 10 boss) so it still climbs to a boss
+  // finale, and starts with extra coins for the wave bonuses it skips.
+  const QUICK = { picks: [0, 2, 4, 6, 8, 9], startCoins: 120 };
+  function quickWaves(arenaId, countMult) {
+    const all = loadWaves(arenaId, countMult);
+    if (all.length < 10) return all.slice(0, 6);
+    return QUICK.picks.map((i, n) => Object.assign({}, all[i], { quickOf: i + 1, name: all[i].name }));
+  }
+  Game.QUICK = QUICK;
+
   Game.start = function (arenaId, difficultyId, mutatorIds, opts) {
     opts = opts || {};
     // fill in missing content from fallbacks
@@ -148,6 +160,7 @@
     const cfg = normalize(rawCfg || defaultRunConfig(arenaDef.id, difficultyId, mutatorIds));
     // later story worlds start richer: every stage starts from an empty field
     if (opts.story) cfg.startCoins += num(opts.story.startCoinsBonus, 0);
+    if (opts.quick && !opts.story) cfg.startCoins += QUICK.startCoins;
     if (opts.story) cfg.enemy.weightMult *= num(opts.story.enemyWeightMult, 1);
     if (opts.story && Array.isArray(opts.story.unlockedTowers) && opts.story.unlockedTowers.length) {
       cfg.towers = opts.story.unlockedTowers.filter((id) => KD.TOWERS[id]);
@@ -176,7 +189,8 @@
       frame: 0, rngSeed: opts.seed || (Date.now() & 0xffffffff),
       towers: [], enemies: [], projectiles: [], particles: [], texts: [],
       coins: cfg.startCoins, stocks: cfg.stocks, maxStocks: cfg.stocks,
-      waves: pickWaves(arena.id, opts.waves, cfg.enemy.countMult),
+      waves: opts.quick && !opts.story && !opts.waves ? quickWaves(arena.id, cfg.enemy.countMult) : pickWaves(arena.id, opts.waves, cfg.enemy.countMult),
+      quick: !!(opts.quick && !opts.story), boons: [], boonOffer: null,
       story: opts.story || null, pitKOs: 0, shieldBreaks: 0, wave: 0, phase: 'build', schedule: [], waveMods: [],
       kos: 0, bossKOs: 0, stocksLost: 0, startTime: performance.now(),
       paused: false, blocked: 0, speed: 1, over: false, won: false,
@@ -244,6 +258,8 @@
       text: (s, x, y, color) => floatText(s, x, y, color),
       push: (e, dx, dy) => {
         if (!e || e.dead || e.falling) return;
+        if (e.pushGuard > 0 && !e.airborne) return; // dug in (see updateEnemy)
+        e.lastPush = G.frame;
         e.x += dx; e.y += dy;
         if (!e.airborne && !onGround(e.x, e.y)) landOffStage(e);
       },
@@ -307,6 +323,7 @@
       percent: num(o.percent, num(e.percent, 0) + ce.startPercent),
       vx: 0, vy: 0, hitstun: 0, freeze: 0, stun: 0, airborne: false, falling: 0, dead: false,
       stale: [], flags: e.flags || {}, kd: e.kd || {}, invuln: 0, age: 0,
+      stunChain: 0, stunGuard: 0, pushChain: 0, pushGuard: 0,
     });
     e.weight = num(e.weight, def.weight || 100) * ce.weightMult;
     e.speed = num(e.speed, def.speed || 0.7) * ce.speedMult;
@@ -354,12 +371,14 @@
     if (e.shield && e.shield.hp > 0 && !h.ignoreShield) {
       e.shield.hp -= num(h.shieldDamage, dmg) * M.shieldDmgMult * num(h.shieldMult, 1);
       fx('shieldHit', e.x, e.y);
+      sfx('shieldHit', { x: e.x });
       if (e.shield.hp <= 0) {
         e.shield.hp = 0;
         e.stun = Math.max(e.stun, num(e.shield.breakStun, 150));
         fx('shieldBreak', e.x, e.y);
         G.shieldBreaks++;
         floatText('BREAK!', e.x, e.y - 20, '#ff6');
+        sfx('shieldBreak', { x: e.x });
         if (!e.shield.regen) e.shield = null;
       }
       return { blocked: true };
@@ -411,8 +430,12 @@
     e.recovering = false;
     if (kb > 90) { fx('bigHit', e.x, e.y, { angle: h.angle }); G.ctx.shake(Math.min(8, kb / 30)); }
     else fx('hit', e.x, e.y, { angle: h.angle });
+    // game feel: the camera is knocked the way the enemy flies, and the
+    // hardest hits hold the whole field for a beat (hit-stop)
+    if (kb > 60) kickCamera(h.angle, Math.min(1, (kb - 60) / 140));
+    if (kb > 150) hitStop(kb > 210 ? 4 : 2);
     if (crit) floatText('CRIT', e.x, e.y - 30, '#ffb703');
-    sound(kb > 90 ? 120 : 320, 0.04);
+    sfx('hit', { kb, crit, elite: !!(e.opts && e.opts.elite), x: e.x });
     return { kb, crit };
   }
 
@@ -459,7 +482,8 @@
     G.coins += coins;
     floatText('+' + coins, e.x, e.y - 14, '#ffd166');
     fx(why === 'blast' ? 'blastKO' : 'ko', clamp(e.x, 10, KD.W - 10), clamp(e.y, 10, KD.H - 10));
-    sound(80, 0.12);
+    if (isBoss) { hitStop(26); G.ctx.shake(12); kickCamera(Math.atan2(e.vy, e.vx) || 0, 1.4); }
+    sfx('ko', { boss: isBoss, why, x: e.x });
     KD.emit('enemyKO', { enemy: e, why, boss: isBoss, coins });
   }
 
@@ -471,6 +495,7 @@
     }
     G.stocks -= lost; G.stocksLost += lost;
     G.ctx.shake(10);
+    sfx('leak', { lost });
     fx('leak', e.x, e.y);
     // Rally: the first stock lost in a wave pays out, so one leak doesn't snowball into a lost run
     if (G.stocks > 0 && G.rallyWave !== G.wave) {
@@ -483,8 +508,19 @@
     if (G.stocks <= 0) endRun(false);
   }
 
+  const STUN_CHAIN_MAX = 180;
   function updateEnemy(e) {
     e.age++;
+    // Push guard: steady wind (Gale) could hold a walker in place forever and
+    // stall the wave. After 5 seconds of being blown around on the ground it
+    // digs in and ignores pushes for 2.5 seconds. Pushes into a pit still KO.
+    if (e.pushGuard > 0) e.pushGuard--;
+    else if (e.lastPush !== undefined && G.frame - e.lastPush < 8 && !e.airborne) {
+      if (++e.pushChain > 300) {
+        e.pushChain = 0; e.pushGuard = 150;
+        floatText('DIGS IN', e.x, e.y - 24, '#ffd166', 0.8);
+      }
+    } else if (e.pushChain) e.pushChain = Math.max(0, e.pushChain - 2);
     if (KD.EnemyAI && KD.EnemyAI.update) {
       try { KD.EnemyAI.update(e, G.ctx); } catch (err) { console.error('[KD] EnemyAI.update failed', err); }
     }
@@ -509,7 +545,19 @@
       return;
     }
     if (e.recovering) { recover(e); return; }
-    if (e.stun > 0) { e.stun--; return; }
+    // Stun-lock guard: chained stuns (several Zappers, frost) could pin an enemy
+    // out of every launcher's reach forever and stall the wave. After 3 seconds
+    // of unbroken stun it shakes free and ignores stuns for 1.5 seconds.
+    if (e.stunGuard > 0) { e.stunGuard--; e.stun = 0; }
+    if (e.stun > 0) {
+      e.stun--;
+      if (++e.stunChain > STUN_CHAIN_MAX) {
+        e.stun = 0; e.stunChain = 0; e.stunGuard = 90;
+        floatText('BREAKS FREE', e.x, e.y - 24, '#ffd166', 0.8);
+      }
+      return;
+    }
+    e.stunChain = 0;
 
     // walk: steer back to the path if displaced, else advance along it
     const spd = e.speed * num(e.kd && e.kd.slowMult, 1);
@@ -716,6 +764,7 @@
   }
   function fx(name, x, y, o) {
     o = o || {};
+    if (name === 'upgrade') sfx('upgrade', { x });
     if (KD.Render && KD.Render.fx) KD.Render.fx(G, name, x, y, o);
   }
   function floatText(s, x, y, color, scale) {
@@ -767,6 +816,8 @@
       try { Progress.saveRunState(Game.snapshot()); } catch (err) { console.error(err); }
     }
     if (KD.settings.autoStart) G.autoTimer = 180;
+    // Boons (src/boons.js): a pick of one run upgrade out of three, a few times per run
+    if (KD.Boons && KD.Boons.offer) { try { KD.Boons.offer(G); } catch (err) { console.error('[KD] Boons.offer failed', err); } }
   }
 
   function endRun(won) {
@@ -777,7 +828,7 @@
       wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
       stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won, story: !!G.story,
       timeMs: Math.round(performance.now() - G.startTime),
-      story: !!G.story,
+      quick: !!G.quick, boons: (G.boons || []).slice(),
       stageId: G.story ? G.story.stageId || G.story.id || null : null,
     };
     G.summary = summary;
@@ -793,12 +844,14 @@
   Game.snapshot = function () {
     return {
       v: 1, arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds, stageId: (G.story && G.story.stageId) || null,
+      quick: !!G.quick, boons: (G.boons || []).slice(),
       wave: G.wave, coins: G.coins, stocks: G.stocks, stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs,
       towers: G.towers.map((t) => ({ type: t.type, x: t.x, y: t.y, level: t.level, mult: t.mult, data: t.data, targeting: t.targeting, spent: t.spent })),
     };
   };
   function restore(s) {
     Object.assign(G, { wave: s.wave || 0, coins: s.coins, stocks: s.stocks, stocksLost: s.stocksLost || 0, kos: s.kos || 0, bossKOs: s.bossKOs || 0 });
+    if (KD.Boons && KD.Boons.restore) { try { KD.Boons.restore(G, s.boons || []); } catch (err) { console.error(err); } }
     (s.towers || []).forEach((o) => {
       if (!KD.TOWERS[o.type]) return;
       const t = makeTower(o.type, o.x, o.y);
@@ -809,6 +862,7 @@
   // ---------- the fixed step ----------
   Game.step = function () {
     if (!G || G.over) return;
+    if (G.hitStop > 0) { G.hitStop--; return; }
     G.frame++;
     const A = G.arena;
     for (const m of A.movers) {
@@ -845,17 +899,23 @@
 
   Game.isRunning = () => !!G && !G.over && !G.paused && !G.blocked && !G.bossKey;
 
-  // ---------- sound (off by default) ----------
-  let actx = null;
-  function sound(freq, dur) {
-    if (!KD.settings.sound) return;
-    try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = 'square'; o.frequency.value = freq;
-      g.gain.value = 0.04; g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
-      o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
-    } catch (e) { /* no audio */ }
+  // ---------- game feel ----------
+  // Hit-stop: the whole field holds for n steps (scaled down at 2x/3x so fast
+  // play stays fast). Camera kick: an impulse the renderer springs back from.
+  function hitStop(n) {
+    if (!KD.settings.shake) return;
+    const s = Math.max(1, Math.round(n / Math.max(1, G.speed || 1)));
+    G.hitStop = Math.max(G.hitStop || 0, s);
   }
-  KD.sound = sound;
+  function kickCamera(angle, amount) {
+    if (!KD.settings.shake) return;
+    const k = G.camKick || (G.camKick = { x: 0, y: 0 });
+    k.x += Math.cos(angle) * amount; k.y += Math.sin(angle) * amount;
+  }
+
+  // ---------- sound (src/audio.js; off by default) ----------
+  function sfx(name, o) {
+    if (KD.Audio && KD.Audio.play) { try { KD.Audio.play(name, o); } catch (e) { /* no audio */ } }
+  }
+  KD.sound = () => {}; // old beep API, kept so stray callers don't break
 })();
