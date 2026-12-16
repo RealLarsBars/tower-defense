@@ -331,6 +331,10 @@
       if (h2 === null) return null;
       if (h2) h = h2;
     }
+    if (KD.Elemental && KD.Elemental.modifyHit) {
+      try { h = KD.Elemental.modifyHit(e, h, G.ctx); } catch (err) { console.error('[KD] Elemental.modifyHit failed', err); }
+      if (!h) return null;
+    }
     const M = G.mods;
     const kd = e.kd || {};
 
@@ -412,6 +416,9 @@
   function hitHooked(e, h) {
     const r = applyHit(e, h);
     if (r) stageHook('onHit', e, h, r);
+    if (r && KD.Elemental && KD.Elemental.onHit) {
+      try { KD.Elemental.onHit(e, h, r, G.ctx); } catch (err) { console.error('[KD] Elemental.onHit failed', err); }
+    }
     return r;
   }
 
@@ -799,6 +806,9 @@
     } else if (G.phase === 'build' && G.autoTimer > 0 && --G.autoTimer === 0) Game.startWave();
 
     stageHook('update');
+    if (KD.Elemental && KD.Elemental.update) {
+      try { KD.Elemental.update(G.ctx); } catch (err) { console.error('[KD] Elemental.update failed', err); }
+    }
     for (const t of G.towers) updateTower(t);
     for (const e of G.enemies) { updateEnemy(e); if (G.over) return; }
     for (const p of G.projectiles) updateProjectile(p);
