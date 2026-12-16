@@ -6,17 +6,17 @@
  * window eyes, a stone brow and stubby stone feet, leans into its swings and
  * breathes while idle. The gear on each tower is what it attacks with:
  *
- *   Jabber   round watchtower with two iron gauntlets on beams
- *   Slugger  square brick keep swinging an iron-banded stone hammer
- *   Spinner  wizard spire with a ring of spiked maces that whirls
- *   Spiker   tall spire with a crane beam that slams a spiked portcullis
- *   Grabber  timber siege tower with a crane arm and iron claw
- *   Zapper   mage spire with a floating storm crystal and a brass cannon
- *   Gale     windmill whose sails blow the wind cone
- *   Trapper  timber storehouse whose lid pops to lay bear traps
- *   Tether   brick tower with a winch drum and a grappling hook on a chain
- *   Coach    bell tower whose bell rings the team up (aura)
- *
+ *   Jabber   round watchtower, two iron gauntlets: left jab, right jab, double uppercut
+ *   Slugger  brick keep, stone hammer: cocks it over the shoulder, home-run swing, drops it
+ *   Spinner  wizard spire, ring of spiked maces: coils, whirls the whole tower, dizzy wobble
+ *   Spiker   tall spire, crane + spiked portcullis: hoists it, slams it into the ground, yanks it out
+ *   Grabber  timber siege tower, crane claw: shoots out, snaps shut, reels in, spins and flings
+ *   Zapper   mage spire, storm crystal + brass cannon: crystal charges, bolt to the coil, recoil shot
+ *   Gale     windmill: breathes in, then blows a gust with whirling sails and wind streaks
+ *   Trapper  timber storehouse: lid flips, it hops and lobs a bear trap in an arc, lid slams
+ *   Tether   brick tower, winch + grappling hook: lasso twirl, arcing throw, heaves on the winch
+ *   Coach    bell tower: crouches, hops and swings its bell, sending a cheer wave across the aura
+
  * Engine hooks (overriding the plain ones in src/towers.js):
  *   KD.buildTowerMesh(THREE, t, R) and KD.animateTower(obj, t, frame, R)
  * Front of a tower is +X (the engine turns P.turret to t.aim). Ground y = 0,
@@ -292,7 +292,7 @@
         // lightning bolt from the crystal into the cannon's coil, 6 segments re-jagged every frame
         P.bolt = [];
         for (var bi = 0; bi < 6; bi++) {
-          var bs = basic(new THREE.CylinderGeometry(0.05, 0.05, 1, 5), col.clone().lerp(new THREE.Color(0xffffff), 0.6));
+          var bs = basic(new THREE.CylinderGeometry(0.09, 0.09, 1, 5), col.clone().lerp(new THREE.Color(0xffffff), 0.6));
           bs.visible = false; body.add(bs); P.bolt.push(bs);
         }
         P.orb = orb; P.barrel = barrel; P.coil = coil; P.flash = flash; P.coilColor = coil.material.color.clone();
@@ -358,7 +358,7 @@
         var crank = R.toonMesh(new THREE.BoxGeometry(0.08, 0.5, 0.08), IRON, 0); crank.position.set(0, 0.25, 0.5); reel.add(crank);
         face(body, 0.81, Y + 0.85, 0.95);
         feet(body, 0.42, 0.72);
-        var hook = new THREE.Group(); hook.position.set(1.0, Y + 2.05, 0); body.add(hook);
+        var hook = new THREE.Group(); hook.position.set(1.0, Y + 2.05, 0); hook.scale.setScalar(1.4); body.add(hook);
         var shaftH = R.toonMesh(new THREE.BoxGeometry(0.5, 0.1, 0.1), IRON, 1.2); hook.add(shaftH);
         [-1, 1].forEach(function (s) {
           var tine = R.toonMesh(new THREE.TorusGeometry(0.2, 0.06, 6, 10, Math.PI), 0xdfe3e8, 1.15);
@@ -633,8 +633,8 @@
         P.armG.position.y = P.armG.userData.y0 + shake;
         P.armG.scale.x = 1 + Math.max(0, reach.x) * 0.45;
         P.claws.forEach(function (c, k) {
-          var cl = sp(u, 'claw' + k); A.step(cl, reach.x * 1.3, dt, 0.18, 0.3); // claws trail the arm
-          c.position.x = 2.0 + cl.x; c.position.y = P.armG.position.y + shake * 0.5;
+          var cl = sp(u, 'claw' + k); A.step(cl, reach.x, dt, 0.32, 0.5); // claws trail the arm tip a touch
+          c.position.x = 2.0 + cl.x * 0.87; c.position.y = P.armG.position.y + shake * 0.5;
           c.position.z = (k ? 1 : -1) * pinch.x;
           c.rotation.y = (k ? -1 : 1) * (pinch.x - 0.2) * 1.2;
         });
@@ -660,7 +660,7 @@
         P.coil.scale.setScalar(1 + glow * 0.35);
         var fl2 = tf < 6 ? 1 - tf / 6 : 0;
         P.flash.visible = fl2 > 0; P.flash.scale.set(0.6 + fl2 * 1.2, (0.6 + fl2 * 1.2) * 1.5, 0.6 + fl2 * 1.2);
-        var boltOn = tf < 5 || (st === 'startup' && wind > 0.6 && (frame % 3) === 0);
+        var boltOn = tf < 8 || (st === 'startup' && wind > 0.6 && (frame % 3) === 0);
         var bx0 = 0, by0 = ob.x - 0.3, bx1 = rec.x + 0.45 * Math.cos(tip.x), by1 = 2.08 + 0.45 * Math.sin(tip.x); // crystal -> coil
         var px = bx0, py = by0, pz = 0;
         P.bolt.forEach(function (b, k) {

@@ -103,8 +103,8 @@
         x.o.userData.animate(frame / 60, walk, hop);
       }
     });
-    camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist + 1.5, Math.cos(yaw) * Math.cos(pitch) * dist);
-    camera.lookAt(0, 1.8, 0);
+    camera.position.set(Math.sin(yaw) * Math.cos(pitch) * dist + +(params.get('lookx') || 0), Math.sin(pitch) * dist + 1.5, Math.cos(yaw) * Math.cos(pitch) * dist);
+    camera.lookAt(+(params.get('lookx') || 0), 1.8, 0);
     renderer.render(scene, camera);
   }
   window.__step = function (n) { for (var i = 0; i < (n || 1); i++) step(); };
