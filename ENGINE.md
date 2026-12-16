@@ -10,7 +10,7 @@ folder.
 
 1. `src/engine/core.js`: namespace, event bus, math, knockback formula, arenas, fallback content
 2. `vendor/three.min.js`: Three.js r149 (MIT, see `vendor/THREE-LICENSE`)
-3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`, `src/stages.js`, `src/stage-render.js`
+3. Optional feature files: `src/progress.js`, `src/hub.js`, `src/towers.js`, `src/enemies.js`, `src/waves.js`, `src/story-data.js`, `src/story.js`, `src/stages.js`, `src/stage-render.js`, `src/overworld.js`
 4. `src/engine/game.js`: simulation; `src/engine/render.js`: cel-shaded 3D + 2D overlay; `src/engine/ui.js`: HUD, input, pause, boss key, main loop
 
 ## Units
@@ -47,6 +47,8 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
   Engine fields: `uid, x, y, vx, vy, pathDist, percent, weight, speed, radius, hitstun, airborne, freeze, stun, shield, stocks, flags, kd {slowMult, weightMult, kbTakenMult, dmgTakenMult, noRecover, launchBoost}, falling, dead, invuln`.
 - **Waves** `KD.WAVES.forArena[arenaId]` or `KD.WAVES.campaign` = `[{id, name, modifiers, groups: [{type, count, spacing, delay, elite}]}]`; `KD.WAVE_MODS[id]` (name shown in HUD; active ones on `ctx.waveMods`; the engine reads `towerSlow` (tower timing multiplier) and `fog` (range x0.8, or a number)). Boss and mini-boss groups (`def.boss` / `def.mini`) ignore `countMult`.
 - **Story** `KD.Story.onEvent(name, data, done)` for `runStart, waveStart, bossSpawn, bossPhase, runEnd`; the sim is paused until `done()`. `KD.Story.openCampaign(cb)` adds a Campaign button.
+- **Overworld** (`src/overworld.js`) `KD.Overworld.open({onPlayStage, onFreePlay, onHub})`, `close()`, `isOpen()`, `refresh()`. The game opens on this story map (a separate cel-shaded Three.js scene with the 8 worlds as floating islands). `KD.UI.title(mode)` opens the map (`'map'`) or the hub (`'hub'`); after a run you return to where you came from. Free play, perks, collection, records and save codes open the hub (`Progress.openHub(parent, {tab, onBack})`). Map state (token position, last frontier) is in `localStorage.kd_overworld_v1`; save codes also carry the story save.
+- **Menus** `menus.css` is the comic skin for every menu (hub tabs, run summary, pause, dialogue, side panel). `src/perk-tree.js` draws the Perks tab as a skill tree (`Progress.renderPerkTree`) and holds the SVG icons for perks, towers and badges (`Progress.perkIcon(id)`).
 - **Progress** `Progress.getRunConfig(arenaId, difficultyId, mutatorIds)`, `recordRun` (summary includes `story` and `stageId` for campaign stages), `showRunSummary`, `openHub`, `saveRunState / loadRunState / clearRunState`.
 - **3D looks** `KD.buildTowerMesh(THREE, t, R)`, `KD.buildEnemyMesh(THREE, e, R)`, `KD.animateTower(obj, t, frame, R)`, `KD.animateEnemy(obj, e, frame, R)`. Use `R.toonMesh(geometry, color)` for cel shading with an ink outline.
 

@@ -765,7 +765,7 @@
   // ---------- save/restore mid-run ----------
   Game.snapshot = function () {
     return {
-      v: 1, arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds,
+      v: 1, arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds, stageId: (G.story && G.story.stageId) || null,
       wave: G.wave, coins: G.coins, stocks: G.stocks, stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs,
       towers: G.towers.map((t) => ({ type: t.type, x: t.x, y: t.y, level: t.level, mult: t.mult, data: t.data, targeting: t.targeting, spent: t.spent })),
     };
