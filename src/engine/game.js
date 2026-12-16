@@ -202,7 +202,7 @@
       waves: opts.quick && !opts.story && !opts.waves ? quickWaves(arena.id, cfg.enemy.countMult) : pickWaves(arena.id, opts.waves, cfg.enemy.countMult),
       quick: !!(opts.quick && !opts.story && !run), boons: [], boonOffer: null, run, runCost: {}, runMods: {},
       story: opts.story || null, pitKOs: 0, shieldBreaks: 0, wave: 0, phase: 'build', schedule: [], waveMods: [],
-      kos: 0, bossKOs: 0, stocksLost: 0, startTime: performance.now(),
+      kos: 0, bossKOs: 0, stocksLost: 0, startTime: performance.now(), streak: { n: 0, last: -999 }, streakText: null, bestStreak: 0, lull: false,
       paused: false, blocked: 0, speed: 1, over: false, won: false,
       selected: null, placing: null, shake: 0, nextId: 1,
     };
@@ -455,6 +455,7 @@
 
   function hitHooked(e, h) {
     const wasAir = !!e.airborne;
+    if (h.tower && !h.noKb) (e.hitBy || (e.hitBy = {}))[h.tower.type] = 1; // for Team KOs
     const r = applyHit(e, h);
     if (r && G.run && KD.Run && KD.Run.onHit) { try { KD.Run.onHit(e, h, r, wasAir); } catch (err) { console.error('[KD] Run.onHit failed', err); } }
     if (r) stageHook('onHit', e, h, r);
@@ -494,9 +495,25 @@
       G.bossKOs++;
       if (G.mods.stockOnBossKO) G.stocks = Math.min(G.maxStocks, G.stocks + G.mods.stockOnBossKO);
     }
-    const coins = Math.round(num(e.def && e.def.coins, 5) * G.mods.koCoinMult);
+    // Team KO: an enemy launched by 3+ different kinds of striker pays 50% more
+    const team = e.hitBy ? Object.keys(e.hitBy).length : 0;
+    const coins = Math.round(num(e.def && e.def.coins, 5) * G.mods.koCoinMult * (team >= 3 ? 1.5 : 1));
     G.coins += coins;
-    floatText('+' + coins, e.x, e.y - 14, '#ffd166');
+    const tx = clamp(e.x, 40, KD.W - 40), ty = clamp(e.y, 40, KD.H - 20);
+    floatText('+' + coins, tx, ty - 14, '#ffd166');
+    if (team >= 3) floatText('TEAM KO x' + team, tx, ty - 34, '#9bf6ff', 1.1);
+    // KO streaks: KOs close together chain into DOUBLE, TRIPLE, ... with a small bonus
+    const st = G.streak;
+    st.n = G.frame - st.last <= 50 ? st.n + 1 : 1;
+    st.last = G.frame;
+    if (st.n >= 2 && st.n <= 12) {
+      const bonus = Math.min(10, 2 * st.n);
+      G.coins += bonus;
+      const name = ['', '', 'DOUBLE KO!', 'TRIPLE KO!', 'QUAD KO!', 'MEGA KO!'][st.n] || ('KO FRENZY x' + st.n);
+      G.streakText = { s: name + ' +' + bonus, life: 70, n: st.n };
+      G.ctx.shake(Math.min(7, 2 + st.n));
+      if (st.n > G.bestStreak) G.bestStreak = st.n;
+    }
     fx(why === 'blast' ? 'blastKO' : 'ko', clamp(e.x, 10, KD.W - 10), clamp(e.y, 10, KD.H - 10));
     if (isBoss) { hitStop(26); G.ctx.shake(12); kickCamera(Math.atan2(e.vy, e.vx) || 0, 1.4); }
     sfx('ko', { boss: isBoss, why, x: e.x });
@@ -850,7 +867,7 @@
     const summary = {
       arenaId: G.arenaId, difficultyId: G.difficultyId, mutatorIds: G.mutatorIds,
       wavesCleared: won ? G.waves.length : G.wave, totalWaves: G.waves.length,
-      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, won, story: !!G.story,
+      stocksLost: G.stocksLost, kos: G.kos, bossKOs: G.bossKOs, bestStreak: G.bestStreak, won, story: !!G.story,
       timeMs: Math.round(performance.now() - G.startTime),
       quick: !!G.quick, boons: (G.boons || []).slice(), run: !!G.run, runScore: G.runFight ? G.runFight.score : 0,
       stageId: G.story ? G.story.stageId || G.story.id || null : null,
@@ -918,11 +935,24 @@
     G.particles = G.particles.filter((p) => p.life > 0);
     for (const s of G.texts) { s.y -= 0.6; s.life--; }
     G.texts = G.texts.filter((s) => s.life > 0);
+    if (G.streakText && --G.streakText.life <= 0) G.streakText = null;
+    // Lull: a wave is on but nothing is near a striker yet (enemies still walking up).
+    if (G.frame % 6 === 0) G.lull = G.phase === 'wave' && isLull();
     if (G.shake > 0) G.shake *= 0.85;
     if (G.shake < 0.2) G.shake = 0;
     if (G.phase === 'wave' && !G.schedule.length && !G.enemies.length) endWave();
   };
 
+  function isLull() {
+    if (!G.towers.length || G.texts.length > 6) return false;
+    if (!G.enemies.length) return G.schedule.length > 0 && G.schedule[0].at - G.frame > 30;
+    for (const e of G.enemies) {
+      if (e.airborne || e.falling || e.hitstun > 0 || (e.def && e.def.boss)) return false;
+      for (const t of G.towers) if (dist(t.x, t.y, e.x, e.y) < Game.towerStat(t, 'range') + 50) return false;
+    }
+    return true;
+  }
+  Game.isLull = () => !!(G && G.lull);
   Game.isRunning = () => !!G && !G.over && !G.paused && !G.blocked && !G.bossKey;
 
   // ---------- game feel ----------
