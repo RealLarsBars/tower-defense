@@ -15,7 +15,7 @@ Test: `node tests/stages.test.js`.
 
 | # | World (arena id) | Stage elements | Tower combos |
 | --- | --- | --- | --- |
-| 1 | Breakwater Plaza (`plaza`) | **Boost Buoys**: launched enemies flying through get +60% speed and extra air time. **Tide Surge**: every 14s a telegraphed wave sweeps the lower lanes toward the sea; the higher an enemy's %, the farther it washes. | Surge leaves enemies **wet**, so Zapper hits arc between them. Aim Sluggers so launches pass through buoys. |
+| 1 | Breakwater Plaza (`plaza`) | **Boost Buoys**: launched enemies flying through get +60% speed and extra air time. **Rune Geysers**: two ley-line vents under the path. Each glows with a 2s countdown, then erupts and blasts everything on it toward the nearest edge (scaled by %). | Build % before an enemy reaches a glowing geyser. Aim Sluggers so launches pass through buoys. |
 | 2 | The Sieve (`sieve`) | **Sifting Grates** on the path: enemies at 100%+ (bosses 150%) drop straight through. **Pressure plates**: knock an enemy onto a plate and the linked **trapdoor** on the path drops open for 3s. | Jabbers and Zappers finally KO things on their own (grates). Spiker, Slugger or Trapper hits on a plate slam it. |
 | 3 | Tidewheel (`tidewheel`) | **Turntable**: towers placed on the wheel ride around it (the path wraps around the wheel), sliding enemies get flung along the spin. **Tide Pools** flood and drain; wet enemies are slower. | Spinner on the wheel: **Spin Cycle**, +35% knockback. Gales on the wheel sweep their cone around. Zapper on a wet enemy: **Conducted**, arcs to up to 6 wet enemies. |
 | 4 | Glasshouse Gardens (`glasshouse`) | **Bounce Bulbs** kick anything launched into them toward the nearest edge. **Puffballs** burst into spore clouds (floaty: +35% knockback, slower). Vines and falling glass from the story modifiers. | A Gale cone bursts puffballs and pushes the spore cloud where you aim it. |
@@ -68,7 +68,7 @@ Every stage changes as the level goes on. Each world has two shifts (`KD.Stage.S
 
 | World | First shift | Second shift |
 |---|---|---|
-| 1 Plaza | High Tide: a second tide sweeps the top lanes | Spring Tide: tides twice as often |
+| 1 Plaza | Portals Open: a blue gate between the lower lanes and a gold gate at the top-right edge; anything launched into the blue one shoots out of the gold one toward the edge | Starfall: telegraphed stars crash onto the path (+15% and a blast), stunning towers under them |
 | 2 Sieve | Rust Through: grates drop enemies at 75% | The Floor Gives: a new grate opens in the path |
 | 3 Tidewheel | Wheel Reverses: the turntable spins back, 1.5x faster | Spring Flood: tide pools flood more often |
 | 4 Glasshouse | Bloom: two bounce bulbs sprout beside the path | Spore Season: puffballs regrow in 4s |

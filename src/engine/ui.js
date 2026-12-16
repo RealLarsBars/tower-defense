@@ -217,12 +217,15 @@
       if (G) G.bossKey = true;
       if (KD.Audio) KD.Audio.hush(true);
       bossEl.classList.add('on');
-      document.title = 'Q4 planning notes';
+      bossEl.scrollTop = 0;
+      document.querySelectorAll('audio,video').forEach((m) => m.pause());
+      document.title = 'Facial aesthetics trends \u2013 research notes';
     } else {
       bossEl.classList.remove('on');
       if (G) G.bossKey = false;
       document.title = 'Knockout Defense';
     }
+    if (on !== showing) document.dispatchEvent(new CustomEvent('kd:bosskey', { detail: { on } }));
   };
 
   // ---------- side panel ----------
@@ -365,8 +368,9 @@
       renderSide(true);
     });
     // auto-pause when the tab is hidden or the window loses focus
-    document.addEventListener('visibilitychange', () => { if (document.hidden) UI.pause(true); });
-    window.addEventListener('blur', () => UI.pause(true));
+    // tabbing or clicking away hides the game behind the boss page (B brings it back, paused)
+    document.addEventListener('visibilitychange', () => { if (document.hidden) UI.bossKey(true); });
+    window.addEventListener('blur', () => UI.bossKey(true));
   }
 
   // ---------- main loop: fixed 60 Hz steps, render every animation frame ----------
