@@ -370,7 +370,7 @@
         icon(g, el, px, py, 6, 0.95);
         const n = e.ex.st[el].n;
         if (n > 1) {
-          g.font = '900 9px "Trebuchet MS", system-ui, sans-serif';
+          g.font = '900 9px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif';
           g.lineWidth = 3; g.strokeStyle = '#0b0b14'; g.strokeText(n, px + 7, py + 6);
           g.fillStyle = '#fff'; g.fillText(n, px + 7, py + 6);
         }
@@ -407,7 +407,7 @@
     // ley line banner
     if (st.ambient) {
       const el = KD.ELEMENTS[st.ambient];
-      g.font = '800 12px "Trebuchet MS", system-ui, sans-serif';
+      g.font = '800 12px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif';
       g.textAlign = 'left';
       const txt = 'Ley line: ' + el.name + ' (' + el.status + ' lasts longer)';
       const w = g.measureText(txt).width;

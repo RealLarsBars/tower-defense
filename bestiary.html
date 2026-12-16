@@ -4,57 +4,68 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Knockout Defense: Bestiary</title>
+<link rel="stylesheet" href="menus.css">
 <style>
-  :root { --bg: #14161f; --card: #1f2330; --ink: #eef0f6; --muted: #9aa1b5; --line: #2d3345; }
+  /* The Keeper's bestiary: a field guide on parchment, each creature behind a
+     dark specimen window. Materials and fonts come from menus.css. */
+  :root { --bg: var(--kd-parch); --card: #fbf3dd; --ink: var(--kd-sepia); --muted: var(--kd-sepia-2); --line: #3b2616; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { padding: 28px 32px 8px; }
-  h1 { margin: 0; font-size: 28px; letter-spacing: 0.5px; }
-  header p { margin: 6px 0 0; color: var(--muted); max-width: 760px; }
-  h2 { margin: 26px 32px 12px; font-size: 16px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 0 32px; }
-  .grid.big { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
-  .view { height: 170px; background: radial-gradient(circle at 50% 65%, #39405a 0%, #262b3b 70%); }
+  body { margin: 0; background: var(--kd-paper); background-attachment: fixed; color: var(--ink); font: 16px/1.4 var(--kd-body); }
+  header { padding: 30px 40px 6px; border-bottom: 2px solid var(--line); margin: 0 24px; position: relative; }
+  header::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; border-bottom: 1px solid #3b261666; }
+  h1 { margin: 0; font: 700 46px/1 var(--kd-display); color: var(--ink); text-shadow: 0 2px 0 #fff8e2; }
+  h1 span { font: 400 26px var(--kd-caps); color: var(--muted); margin-left: 10px; }
+  header p { margin: 8px 0 14px; color: var(--muted); max-width: 780px; font-size: 17px; }
+  h2 { margin: 30px 40px 14px; font: 700 28px var(--kd-display); color: var(--ink); display: flex; align-items: center; gap: 14px; }
+  h2::before { content: ""; width: 9px; height: 9px; background: var(--kd-seal); border: 1.5px solid var(--line); transform: rotate(45deg); flex: none; }
+  h2::after { content: ""; flex: 1; height: 6px; margin-top: 4px; border-top: 1.5px solid #3b261699; border-bottom: 1px solid #3b261640; -webkit-mask: linear-gradient(90deg, #000 60%, transparent); mask: linear-gradient(90deg, #000 60%, transparent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; padding: 0 40px; }
+  .grid.big { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+  .card { background: var(--kd-grain), linear-gradient(180deg, #fbf3dd, #f0e0bb); border: 2px solid var(--line); border-radius: 4px; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: inset 0 0 0 4px #fbf3dd, inset 0 0 0 5px #3b261655, 0 10px 14px -8px #3b2616aa; padding: 6px; }
+  .view { height: 170px; border: 2px solid var(--kd-ink); border-radius: 3px; background: var(--kd-stone-tex), radial-gradient(circle at 50% 65%, #4a4466 0%, #2a2638 75%); box-shadow: inset 0 0 20px #000a; }
   .big .view { height: 230px; }
-  .info { padding: 10px 12px 12px; }
-  .name { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-  .tag { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px; text-transform: uppercase; letter-spacing: 1px; }
-  .tag.mini { background: #f3722c33; color: #f9a26c; }
-  .tag.boss { background: #ffd16633; color: #ffd166; }
-  .desc { color: var(--muted); font-size: 12.5px; margin: 4px 0 8px; min-height: 34px; }
-  .stats { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; font-size: 11px; color: var(--muted); align-items: center; }
-  .bar { height: 6px; background: #2d3345; border-radius: 3px; overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 3px; }
+  .info { padding: 10px 8px 8px; }
+  .name { font: 700 21px var(--kd-display); display: flex; align-items: center; gap: 8px; }
+  .tag { font: 400 12px var(--kd-caps); padding: 0 6px; border-radius: 3px; border: 1.5px solid currentColor; letter-spacing: .5px; }
+  .tag.mini { color: #9a4a12; }
+  .tag.boss { color: var(--kd-seal); }
+  .desc { color: var(--muted); font-size: 14px; margin: 4px 0 8px; min-height: 36px; }
+  .stats { display: grid; grid-template-columns: 56px 1fr; gap: 4px 8px; font: 400 13px var(--kd-caps); color: var(--muted); align-items: center; }
+  .bar { height: 8px; background: #e2cfa4; border: 1.5px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-  .chip { font-size: 10.5px; padding: 2px 7px; border-radius: 10px; background: #2d3345; color: #c9cee0; }
-  .phases { margin-top: 8px; font-size: 12px; }
-  .phases b { color: var(--ink); }
-  .mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 0 32px 40px; }
-  .mod { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-  .mod .ic { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #2d3345; margin-right: 6px; font-weight: 700; }
-  .mod p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+  .chip { font: 400 12px var(--kd-caps); padding: 0 7px; border-radius: 3px; border: 1.5px solid #3b261688; color: var(--ink); }
+  .phases { margin-top: 8px; font-size: 14px; }
+  .phases b { color: var(--ink); font-family: var(--kd-display); }
+  .mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 18px; padding: 0 40px 40px; }
+  .mod { border-bottom: 1px dashed #3b261677; padding: 10px 4px; }
+  .mod b { font: 700 18px var(--kd-display); }
+  .mod .ic { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; margin-right: 6px; font: 700 14px var(--kd-display); color: #ffe9c2;
+    background: radial-gradient(circle at 40% 35%, var(--kd-seal-hi), var(--kd-seal) 60%, var(--kd-seal-lo)); border: 2px solid var(--kd-ink); }
+  .mod p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
   #gl { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
-  footer { padding: 0 32px 40px; color: var(--muted); font-size: 12px; }
-  .el { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 10px; color: #111; }
-  .elrow { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; font-size: 11px; color: var(--muted); align-items: center; }
-  .sig { font-size: 11.5px; color: #d6dbea; margin: 6px 0 0; padding: 5px 7px; border-radius: 8px; background: #2a2f40; }
-  .elements { padding: 0 32px; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 18px; align-items: start; }
-  .wheel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
-  .wheel svg { width: 100%; height: auto; display: block; }
-  .react { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
-  .rx { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
-  .rx b { font-size: 14px; }
-  .rx p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-  .tiers { padding: 12px 32px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-  .tierc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
+  footer { padding: 0 40px 40px; color: var(--muted); font: 400 14px var(--kd-caps); }
+  .el { display: inline-flex; align-items: center; gap: 4px; font: 400 12px var(--kd-caps); padding: 0 7px; border-radius: 3px; color: #170f08; border: 1.5px solid var(--kd-ink); box-shadow: inset 0 1px 0 #ffffff88; }
+  .elrow { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; font-size: 13px; color: var(--muted); align-items: center; }
+  .sig { font-size: 13.5px; color: var(--ink); margin: 6px 0 0; padding: 5px 8px; border-left: 3px solid var(--kd-seal); background: #3b26160d; }
+  .elements { padding: 0 40px; display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 22px; align-items: start; }
+  .wheel { background: var(--kd-grain), linear-gradient(180deg, #fbf3dd, #f0e0bb); border: 2px solid var(--line); border-radius: 4px; padding: 14px; box-shadow: inset 0 0 0 4px #fbf3dd, inset 0 0 0 5px #3b261655; }
+  .wheel svg { width: 100%; height: auto; display: block; font-family: var(--kd-caps); }
+  .react { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 18px; }
+  .rx { border-bottom: 1px dashed #3b261677; padding: 9px 4px; }
+  .rx b { font: 700 18px var(--kd-display); }
+  .rx p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .tiers { padding: 12px 40px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .tierc { border: 2px solid var(--line); border-radius: 4px; padding: 10px 12px; font-size: 14px; color: var(--muted); background: #fbf3dd88; }
+  .tierc b { font-family: var(--kd-display); font-size: 17px; }
   .tierc ol { margin: 6px 0 0; padding-left: 18px; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <header>
-  <h1>Knockout Defense: Bestiary</h1>
+  <h1>The Keeper's Bestiary <span>Knockout Defense</span></h1>
   <p>Every enemy you'll launch off the stage. No health bars: hits raise their damage %, and the higher it climbs, the farther your towers send them flying.</p>
 </header>
 <h2>Elements</h2>
@@ -127,17 +138,17 @@ for (const [id, d] of Object.entries(KD.ENEMIES)) {
 {
   const order = EL.ORDER, R = 120, cx = 170, cy = 150;
   const pos = order.map((id, i) => { const a = -Math.PI / 2 + (i / order.length) * Math.PI * 2; return [cx + Math.cos(a) * R, cy + Math.sin(a) * R]; });
-  let svg = `<svg viewBox="0 0 340 300"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c9cee0"/></marker></defs>`;
+  let svg = `<svg viewBox="0 0 340 300"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3b2616"/></marker></defs>`;
   order.forEach((id, i) => {
     const j = order.indexOf(ELS[id].beats), [x1, y1] = pos[i], [x2, y2] = pos[j];
     const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L;
-    svg += `<line x1="${x1 + ux * 30}" y1="${y1 + uy * 30}" x2="${x2 - ux * 32}" y2="${y2 - uy * 32}" stroke="#c9cee0" stroke-width="2.5" marker-end="url(#ar)"/>`;
+    svg += `<line x1="${x1 + ux * 30}" y1="${y1 + uy * 30}" x2="${x2 - ux * 32}" y2="${y2 - uy * 32}" stroke="#3b2616" stroke-width="2.5" marker-end="url(#ar)"/>`;
   });
   order.forEach((id, i) => {
     const [x, y] = pos[i];
     svg += `<circle cx="${x}" cy="${y}" r="26" fill="${ELS[id].color}" stroke="#0b0b14" stroke-width="3"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-weight="800" font-size="12" fill="#111">${ELS[id].name}</text>`;
   });
-  svg += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="#9aa1b5" font-size="11">arrow = beats</text><text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="#9aa1b5" font-size="11">x1.5 damage, extra stacks</text></svg>`;
+  svg += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="#6e5237" font-size="13">arrow = beats</text><text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="#6e5237" font-size="13">x1.5 damage, extra stacks</text></svg>`;
   svg += `<div style="font-size:12px;color:var(--muted);margin-top:6px">${order.map((id) => `<div>${badge(id)} ${ELS[id].statusDesc}</div>`).join('')}<div style="margin-top:6px">Same element: half damage and immune to the status. Hitting the element that beats you: x0.75.</div></div>`;
   document.getElementById('wheel').innerHTML = svg;
   document.getElementById('reactions').innerHTML = Object.entries(EL.REACTIONS).map(([k, r]) => {

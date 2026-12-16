@@ -500,13 +500,15 @@
   }
 
   // ---------- DOM ----------
+  // Hand-inked glyph from src/glyphs.js, or a text fallback.
+  const G = (name, txt) => (KD.Glyph ? KD.Glyph(name) : txt);
   function buildUI() {
     injectStyle();
     root = document.createElement('div');
     root.className = 'kdo';
     root.innerHTML =
       '<div class="kdo-labels"></div>' +
-      '<div class="kdo-top"><div class="kdo-logo">KNOCKOUT<br><span>DEFENSE</span></div><div class="kdo-chips" style="display:flex;gap:8px"></div></div>' +
+      '<div class="kdo-top"><div class="kdo-logo">Knockout<span>Defense</span></div><div class="kdo-chips" style="display:flex;gap:8px"></div></div>' +
       '<div class="kdo-menu">' +
       (window.Progress && Progress.openHub ? '<button class="kdo-btn alt" data-act="free">Free Play</button>' +
         '<button class="kdo-btn" data-act="perks">Perks</button>' +
@@ -645,8 +647,8 @@
     const c = ep ? D().epilogue : D().chapters[w];
     const th = themeOf(w);
     const title = c.title.replace(/^World \d+:\s*/, '');
-    ui.banner.innerHTML = '<div style="font-weight:800;color:#eef;text-shadow:2px 2px 0 #0b0b14">' + (ep ? 'EPILOGUE' : 'WORLD ' + (w + 1)) + '</div>' +
-      '<h1 style="color:' + th.accent + '">' + esc(title.replace(/^Epilogue:\s*/, '')) + '</h1>' + (c.blurb ? '<p>' + esc(c.blurb) + '</p>' : '');
+    ui.banner.innerHTML = '<div class="kicker">' + (ep ? 'Epilogue' : 'World ' + (w + 1)) + '</div>' +
+      '<h1 style="--accent:' + th.accent + '">' + esc(title.replace(/^Epilogue:\s*/, '')) + '</h1>' + (c.blurb ? '<p>' + esc(c.blurb) + '</p>' : '');
     ui.banner.classList.add('on');
     ui.labels.style.opacity = '0';
     clearTimeout(bannerT);
@@ -662,9 +664,9 @@
       const ri = Progress.rankInfo();
       html += '<div class="kdo-chip" title="Rank goes up with XP from every run">Rank ' + ri.rank +
         '<span class="xp"><i style="width:' + (ri.max ? 100 : (100 * ri.into / ri.need)) + '%"></i></span></div>';
-      html += '<div class="kdo-chip" title="Gears: spend them on Perks">&#9881; ' + Math.floor(Progress.get().gears) + '</div>';
+      html += '<div class="kdo-chip gears" title="Gears: spend them on Perks">' + G('gear', '&#9881;') + ' ' + Math.floor(Progress.get().gears) + '</div>';
     }
-    html += '<div class="kdo-chip gold" title="Story stars">&#9733; ' + got + ' / ' + total + '</div>';
+    html += '<div class="kdo-chip gold" title="Story stars">' + G('star', '&#9733;') + ' ' + got + ' / ' + total + '</div>';
     ui.chips.innerHTML = html;
     // a dot on Perks when one is affordable
     const pb = ui.menu.querySelector('[data-act="perks"]');
@@ -685,7 +687,7 @@
     const wname = n.chapter.title;
     const isHere = i === cur && !walking;
     if (!ok) {
-      ui.card.innerHTML = '<div class="w">' + esc(wname.replace(/:.*/, '')) + '</div><h2 style="color:#889">' + esc(n.id) + ' &middot; ???</h2>' +
+      ui.card.innerHTML = '<div class="w">' + esc(wname.replace(/:.*/, '')) + '</div><h2 class="locked">' + G('lock', '') + ' ' + esc(n.id) + ' &middot; ???</h2>' +
         '<p>Clear the stage before it to light the bridge.</p>';
       return;
     }
@@ -696,14 +698,14 @@
     ui.card.innerHTML =
       '<div class="w" style="color:' + th.accent + '">' + esc(wname) + '</div>' +
       '<h2>' + esc(n.id) + ' &middot; ' + esc(s.title) + '</h2>' +
-      (s.endless ? '' : '<div class="st">' + '&#9733;'.repeat(st) + '<span style="color:#555">' + '&#9733;'.repeat(3 - st) + '</span></div>') +
+      (s.endless ? '' : '<div class="st">' + (KD.Glyph ? KD.Glyph.stars(st, 3) : '&#9733;'.repeat(st) + '<span style="color:#555">' + '&#9733;'.repeat(3 - st) + '</span>') + '</div>') +
       '<p>' + esc(s.goal || '') + '</p>' +
-      (s.bonus ? '<p style="color:#ffd166">&#9733; Bonus: ' + esc(s.bonus.text) + '</p>' : '') +
+      (s.bonus ? '<p class="bonus">' + G('star', '&#9733;') + ' Bonus: ' + esc(s.bonus.text) + '</p>' : '') +
       '<div>' + (boss ? '<span class="tag boss">Boss: ' + esc(boss.name) + '</span>' : '') +
       (s.unlocks || []).map((t) => '<span class="tag new">New: ' + esc((KD.TOWERS && KD.TOWERS[t] && KD.TOWERS[t].name) || t) + '</span>').join('') +
       (s.modifiers || []).slice(0, 3).map((m) => '<span class="tag">' + esc(String(m).replace(/_/g, ' ')) + '</span>').join('') + '</div>' +
       (isHere ? '<button class="kdo-btn go" data-act="play">' + (resume ? 'Continue (wave ' + ((saved.wave || 0) + 1) + ')' : st ? 'Replay' : 'Fight!') + ' <small style="font-size:12px;opacity:.7">Enter</small></button>'
-        : '<p style="color:#9aa3b8;margin-top:10px">' + (hover >= 0 ? 'Click to walk here.' : 'Walking...') + '</p>');
+        : '<p class="muted" style="margin-top:10px">' + (hover >= 0 ? 'Click to walk here.' : 'Walking...') + '</p>');
   }
 
   function updateLabels() {
@@ -726,7 +728,7 @@
         const got = c.stages.reduce((a, s) => a + (KD.Story.stars()[s.id] || 0), 0);
         el.style.color = open ? isl.theme.accent : '#778';
         el.innerHTML = (ep ? 'Epilogue' : 'World ' + (isl.w + 1)) + '<br>' + (open ? esc(name) : '???') +
-          (open && !ep ? '<small>&#9733; ' + got + ' / ' + c.stages.length * 3 + '</small>' : '');
+          (open && !ep ? '<small>' + G('star', '&#9733;') + ' ' + got + ' / ' + c.stages.length * 3 + '</small>' : '');
       }
     });
     nodes.forEach((n, i) => {
@@ -741,7 +743,7 @@
       if (el.dataset.key !== key) {
         el.dataset.key = key;
         el.className = 'kdo-nl' + (ok ? '' : ' lock');
-        el.innerHTML = (ok ? '' : '&#128274; ') + esc(n.id) + (ok && st ? '<i>' + '&#9733;'.repeat(st) + '</i>' : '');
+        el.innerHTML = (ok ? '' : G('lock', '&#128274;') + ' ') + esc(n.id) + (ok && st ? '<i>' + (KD.Glyph ? KD.Glyph.stars(st, 3) : '&#9733;'.repeat(st)) + '</i>' : '');
       }
     });
   }

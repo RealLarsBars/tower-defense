@@ -139,6 +139,12 @@
     return el;
   }
   function starStr(n) { var s = ''; for (var i = 0; i < 3; i++) s += i < n ? '★' : '☆'; return s; }
+  // Hand-inked glyphs (src/glyphs.js) when loaded; plain text otherwise (dev pages).
+  var TXT = { gear: '\u2699', star: '\u2605', lock: '\uD83D\uDD12', check: '\u2714', back: '\u25C0', coin: '\u25C6' };
+  function gl(name) { return global.KD && global.KD.Glyph ? global.KD.Glyph(name) : TXT[name] || ''; }
+  function gls(name, text, cls) { return h('span', { class: 'kdh-gl' + (cls ? ' ' + cls : ''), html: gl(name) + (text != null ? '<span>' + escH(text) + '</span>' : '') }); }
+  function starsEl(n) { return global.KD && global.KD.Glyph ? h('span', { class: 'kdh-st', html: global.KD.Glyph.stars(n, 3) }) : starStr(n); }
+  function escH(x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fmt(n) { return Math.round(n).toLocaleString(); }
   function fmtTime(ms) {
     var s = Math.round(ms / 1000), m = Math.floor(s / 60);
@@ -186,25 +192,30 @@
     function renderTop() {
       top.innerHTML = '';
       var ri = P.rankInfo();
-      if (opts.onBack) top.appendChild(h('button', { class: 'kdh-btn alt sm', text: '\u25C0 Map', title: 'Back to the story map', onclick: function () { opts.onBack(); } }));
+      if (opts.onBack) top.appendChild(h('button', { class: 'kdh-btn alt sm kdh-back', html: gl('back') + ' Map', title: 'Back to the story map', onclick: function () { opts.onBack(); } }));
       top.appendChild(h('div', { class: 'kdh-title', html: 'KNOCKOUT <span>DEFENSE</span>' }));
       top.appendChild(h('div', { class: 'kdh-chip', title: ri.max ? 'Max rank' : fmt(ri.into) + ' / ' + fmt(ri.need) + ' XP' }, [
         'Rank ' + ri.rank,
         h('div', { class: 'kdh-xp' }, [h('i', { style: 'width:' + (ri.max ? 100 : 100 * ri.into / ri.need) + '%' })])
       ]));
-      top.appendChild(h('div', { class: 'kdh-chip', title: 'Gears: spend them on perks' }, ['⚙ ' + fmt(s.gears)]));
-      top.appendChild(h('div', { class: 'kdh-chip', title: 'Stars earned' }, ['★ ' + P.totalStars() + ' / ' + P.maxStars()]));
+      top.appendChild(h('div', { class: 'kdh-chip gears', title: 'Gears: spend them on perks' }, [gls('gear', fmt(s.gears))]));
+      top.appendChild(h('div', { class: 'kdh-chip stars', title: 'Stars earned' }, [gls('star', P.totalStars() + ' / ' + P.maxStars())]));
     }
 
     function affordablePerk() {
       return P.PERKS.some(function (p) { return P.perkState(p.id).canBuy; });
     }
 
+    // Motion only plays when something changes: the picked ribbon swings when
+    // the tab changes, the bookmark drops when a new arena is chosen.
+    var shown = { tab: null, arena: null };
     function renderTabs() {
       tabs.innerHTML = '';
+      var swing = shown.tab !== sel.tab;
+      shown.tab = sel.tab;
       TABS.forEach(function (t) {
         var dot = t.id === 'perks' && affordablePerk() ? h('b') : null;
-        tabs.appendChild(h('button', { class: 'kdh-tab' + (sel.tab === t.id ? ' on' : ''),
+        tabs.appendChild(h('button', { class: 'kdh-tab' + (sel.tab === t.id ? ' on' + (swing ? ' swing' : '') : ''),
           onclick: function () { sel.tab = t.id; render(); } }, [t.name, dot]));
       });
     }
@@ -226,15 +237,18 @@
       var stars = h('div', { class: 'kdh-stars' });
       P.DIFFICULTIES.forEach(function (d) {
         var r = P.record(a.id, d.id);
-        stars.appendChild(h('div', {}, [h('span', { class: 'd', text: d.name }), starStr(r.stars),
-          r.bestWave && !r.wins ? h('span', { style: 'color:#9aa3b8;margin-left:6px', text: 'wave ' + r.bestWave }) : null]));
+        stars.appendChild(h('div', {}, [h('span', { class: 'd', text: d.name }), starsEl(r.stars),
+          r.bestWave && !r.wins ? h('span', { class: 'kdh-muted', style: 'margin-left:6px', text: 'wave ' + r.bestWave }) : null]));
       });
+      var fresh = sel.arena === a.id && shown.arena !== a.id;
+      if (fresh) shown.arena = a.id;
       return h('div', {
-        class: 'kdh-card' + (sel.arena === a.id ? ' sel' : '') + (open ? '' : ' lock'),
+        class: 'kdh-card' + (sel.arena === a.id ? ' sel' + (fresh ? ' fresh' : '') : '') + (open ? '' : ' lock'),
         onclick: function () { if (open) { sel.arena = a.id; render(); } }
       }, [
-        h('div', { class: 'kdh-swatch', style: 'background:linear-gradient(160deg,' + a.color + '55,#0c0f1a)' }, [arenaArt(a.id, a.color)]),
-        h('div', { class: 'nm', text: (open ? '' : '\uD83D\uDD12 ') + (a.world ? a.world + '. ' : '') + a.name }),
+        h('div', { class: 'kdh-swatch', style: '--wash:' + a.color }, [arenaArt(a.id, a.color)]),
+        open ? null : h('div', { class: 'kdh-seal', html: gl('lock') }),
+        h('div', { class: 'nm', text: (a.world ? a.world + '. ' : '') + a.name }),
         h('div', { class: 'sm', text: open ? a.blurb : P.unlockText('arena', a.id) }),
         open ? stars : null
       ]);
@@ -264,7 +278,7 @@
           class: 'kdh-pill' + (sel.diff === d.id ? ' sel' : '') + (open ? '' : ' lock'),
           onclick: function () { if (open) { sel.diff = d.id; render(); } }
         }, [
-          h('div', { class: 'nm', text: (open ? '' : '🔒 ') + d.name + (open ? '  ×' + d.gearMult + ' ⚙' : '') }),
+          h('div', { class: 'nm' }, [open ? null : gls('lock', null, 'lk'), d.name, open ? gls('gear', '\u00D7' + d.gearMult, 'mult') : null]),
           h('div', { class: 'sm', text: open ? d.blurb : d.unlock.text })
         ]));
       });
@@ -291,9 +305,10 @@
       el.appendChild(mg);
 
       el.appendChild(h('h3', { text: 'Your towers' }));
-      el.appendChild(h('div', { class: 'sm', style: 'color:#9aa3b8', text: P.TOWERS.map(function (t) {
-        return P.isUnlocked('tower', t.id) ? t.name : '🔒 ' + t.name + ' (Rank ' + t.rank + ')';
-      }).join('  ·  ') }));
+      el.appendChild(h('div', { class: 'kdh-roster' }, P.TOWERS.map(function (t) {
+        var ok = P.isUnlocked('tower', t.id);
+        return h('span', { class: ok ? '' : 'lock', title: ok ? t.blurb : 'Rank ' + t.rank }, [ok ? null : gls('lock', null, 'lk'), t.name + (ok ? '' : ' (Rank ' + t.rank + ')')]);
+      })));
 
       // bottom bar
       var cfg = P.getRunConfig(sel.arena, sel.diff, sel.muts);
@@ -336,8 +351,8 @@
       if (P.renderPerkTree) { P.renderPerkTree(el, { rerender: render, toast: toast }); return; }
       var spent = s.gearsSpent;
       el.appendChild(h('div', { style: 'display:flex;align-items:center;gap:12px;margin-bottom:12px' }, [
-        h('div', { style: 'color:#9aa3b8;margin-right:auto', html: 'Spend <b style="color:#fff">⚙ Gears</b> from runs on permanent perks. Respec is free.' }),
-        h('button', { class: 'kdh-btn alt sm', text: 'Respec (refund ⚙ ' + fmt(spent) + ')', disabled: spent ? null : 'disabled',
+        h('div', { class: 'kdh-muted', style: 'margin-right:auto', html: 'Spend <b>' + gl('gear') + ' Gears</b> from runs on permanent perks. Respec is free.' }),
+        h('button', { class: 'kdh-btn alt sm', html: 'Respec (refund ' + gl('gear') + ' ' + fmt(spent) + ')', disabled: spent ? null : 'disabled',
           onclick: function () { P.respec(); render(); } })
       ]));
       var tree = h('div', { class: 'kdh-tree' });
@@ -357,7 +372,7 @@
             h('div', { class: 'ds', text: p.desc }),
             !st.reqMet ? h('div', { class: 'rq', text: 'Needs ' + reqPerk.name + ' rank ' + p.req[1] }) :
               st.maxed ? h('div', { class: 'sm', style: 'color:' + b.color + ';font-size:12px;font-weight:700', text: 'MAXED' }) :
-              h('button', { class: 'kdh-btn sm', text: 'Upgrade ⚙ ' + st.nextCost, disabled: st.canBuy ? null : 'disabled',
+              h('button', { class: 'kdh-btn sm', html: 'Upgrade ' + gl('gear') + ' ' + st.nextCost, disabled: st.canBuy ? null : 'disabled',
                 onclick: function () { if (P.buyPerk(p.id)) render(); } })
           ]));
         });
@@ -375,7 +390,8 @@
         var tc = (global.KD && global.KD.TOWERS && global.KD.TOWERS[t.id] && global.KD.TOWERS[t.id].color) || '#ef476f';
         g.appendChild(h('div', { class: 'kdh-card kdh-tcard' + (open ? '' : ' lock'), style: 'cursor:default;--c1:' + tc }, [
           P.perkIcon ? h('div', { class: 'kdh-ticon', html: P.perkIcon(t.id) }) : null,
-          h('div', { class: 'nm', text: (open ? '' : '🔒 ') + t.name }),
+          open ? null : h('div', { class: 'kdh-seal', html: gl('lock') }),
+          h('div', { class: 'nm', text: t.name }),
           h('div', { class: 'sm', text: open ? t.blurb : P.unlockText('tower', t.id) })
         ]));
       });
@@ -388,8 +404,8 @@
         var ok = !!s.challenges[c.id];
         list.appendChild(h('div', { class: 'kdh-li ' + (ok ? 'done' : 'todo') }, [
           P.perkIcon ? h('div', { class: 'kdh-licon', html: P.perkIcon('trophy') }) : null,
-          h('div', {}, [h('div', { class: 'nm', text: (ok ? '✔ ' : '') + c.name }), h('div', { class: 'sm', text: c.desc })]),
-          h('div', { class: 'rt', style: 'color:' + (ok ? '#5ee6a8' : '#ffd166'), text: c.gears ? '⚙ ' + c.gears : 'Bragging rights' })
+          h('div', {}, [h('div', { class: 'nm' }, [ok ? gls('check', null, 'ck') : null, c.name]), h('div', { class: 'sm', text: c.desc })]),
+          h('div', { class: 'rt' }, [c.gears ? gls('gear', String(c.gears)) : 'Bragging rights'])
         ]));
       });
       el.appendChild(list);
@@ -423,7 +439,7 @@
 
       el.appendChild(h('h3', { text: 'Recent runs' }));
       var list = h('div', { class: 'kdh-list' });
-      if (!s.history.length) list.appendChild(h('div', { class: 'sm', style: 'color:#9aa3b8', text: 'No runs yet. Go launch something.' }));
+      if (!s.history.length) list.appendChild(h('div', { class: 'sm kdh-muted', text: 'No runs yet. Go launch something.' }));
       s.history.forEach(function (r) {
         var a = P.ARENAS.filter(function (x) { return x.id === r.arenaId; })[0];
         var d = P.DIFFICULTIES.filter(function (x) { return x.id === r.difficultyId; })[0];
@@ -432,15 +448,15 @@
             h('div', { class: 'nm', text: (r.won ? 'Won ' : 'Lost on wave ' + (r.wavesCleared + 1) + ' ') + '· ' + (a ? a.name : r.arenaId) + ' · ' + (d ? d.name : '') }),
             h('div', { class: 'sm', text: new Date(r.at).toLocaleString() + (r.mutatorIds.length ? ' · ' + r.mutatorIds.length + ' mutator(s)' : '') + ' · ' + r.kos + ' KOs' })
           ]),
-          h('div', { class: 'rt' }, [h('span', { style: 'color:#ffd166', text: r.won ? starStr(r.stars) + '  ' : '' }), '⚙ ' + r.gears])
+          h('div', { class: 'rt' }, [r.won ? starsEl(r.stars) : null, gls('gear', String(r.gears))])
         ]));
       });
       el.appendChild(list);
 
       el.appendChild(h('h3', { text: 'Save code' }));
-      el.appendChild(h('div', { class: 'sm', style: 'color:#9aa3b8;margin-bottom:6px',
+      el.appendChild(h('div', { class: 'sm kdh-muted', style: 'margin-bottom:6px',
         text: 'Progress saves in this browser automatically. To move it to another browser or computer, copy your save code and import it there.' }));
-      var box = h('textarea', { spellcheck: 'false', style: 'width:100%;height:70px;background:#0c0f1a;color:#cfd6e6;border:1px solid #ffffff1a;border-radius:8px;padding:8px;font:11px monospace;word-break:break-all', placeholder: 'Paste a save code (starts with KD1-) to import' });
+      var box = h('textarea', { class: 'kdh-code', spellcheck: 'false', style: 'width:100%;height:70px;padding:8px;font:11px monospace;word-break:break-all', placeholder: 'Paste a save code (starts with KD1-) to import' });
       el.appendChild(box);
       el.appendChild(h('div', { style: 'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap' }, [
         h('button', { class: 'kdh-btn sm', text: 'Copy my save code', onclick: function () {
@@ -456,7 +472,7 @@
           var r = P.importSave(box.value);
           if (r.ok) { toast('Save imported'); render(); } else { toast(r.error); btn.dataset.armed = ''; btn.textContent = 'Import code'; }
         } }),
-        h('button', { class: 'kdh-btn alt sm', style: 'margin-left:auto;color:#ff9b9b', text: 'Reset progress', onclick: function (e) {
+        h('button', { class: 'kdh-btn alt sm danger', style: 'margin-left:auto', text: 'Reset progress', onclick: function (e) {
           var btn = e.currentTarget;
           if (btn.dataset.armed) { P.resetSave(); toast('Progress reset'); render(); }
           else { btn.dataset.armed = '1'; btn.textContent = 'Click again to wipe everything'; }
@@ -469,16 +485,19 @@
     return hub;
   }
 
-  // Tiny preview drawing per arena, so cards aren't just colored boxes.
+  // Tiny ink sketch per arena (platforms and two little towers), drawn like a
+  // map plate in a field guide so cards aren't just colored boxes.
   function arenaArt(id, color) {
     var c = document.createElement('canvas');
-    c.width = 200; c.height = 46;
+    var S = 2;
+    c.width = 200 * S; c.height = 46 * S;
     c.style.cssText = 'width:100%;height:100%;display:block';
     var x = c.getContext('2d');
-    x.fillStyle = color;
-    if (id === 'flat') x.fillRect(20, 30, 160, 6);
-    else if (id === 'pits') { x.fillRect(15, 30, 50, 6); x.fillRect(80, 30, 40, 6); x.fillRect(135, 30, 50, 6); }
-    else if (id === 'moving') { x.fillRect(15, 30, 55, 6); x.fillRect(130, 30, 55, 6); x.globalAlpha = 0.7; x.fillRect(80, 18, 40, 5); }
+    x.scale(S, S);
+    var plats = [];
+    if (id === 'flat') plats.push([20, 28, 160]);
+    else if (id === 'pits') plats.push([15, 28, 50], [80, 28, 40], [135, 28, 50]);
+    else if (id === 'moving') plats.push([15, 30, 55], [130, 30, 55], [80, 16, 40, 1]);
     else {
       // story worlds: a few islands whose layout is seeded by the id
       var seed = 0;
@@ -486,15 +505,37 @@
       var px = 12;
       while (px < 185) {
         seed = (seed * 1103515245 + 12345) >>> 0;
-        var w = 25 + (seed % 45), y = 24 + ((seed >> 8) % 12);
-        x.fillRect(px, y, Math.min(w, 188 - px), 6);
+        var w = 25 + (seed % 45), y = 22 + ((seed >> 8) % 12);
+        plats.push([px, y, Math.min(w, 188 - px)]);
         px += w + 8 + ((seed >> 4) % 14);
       }
     }
-    x.globalAlpha = 0.9;
-    x.fillStyle = '#fff';
-    x.beginPath(); x.arc(40, 25, 4, 0, 7); x.fill();
-    x.beginPath(); x.arc(160, 25, 4, 0, 7); x.fill();
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    // faint hatching for the drop below
+    x.strokeStyle = 'rgba(59,38,22,.16)'; x.lineWidth = 1;
+    for (var hx = -40; hx < 220; hx += 7) { x.beginPath(); x.moveTo(hx, 46); x.lineTo(hx + 20, 36); x.stroke(); }
+    plats.forEach(function (p) {
+      var px0 = p[0], py = p[1], pw = p[2];
+      // underside wedge, then the top slab: flat cel shading with an ink line
+      x.fillStyle = 'rgba(59,38,22,.28)';
+      x.beginPath(); x.moveTo(px0 + 3, py + 6); x.lineTo(px0 + pw - 3, py + 6); x.lineTo(px0 + pw * 0.6, py + 13); x.lineTo(px0 + pw * 0.35, py + 12); x.closePath(); x.fill();
+      x.fillStyle = color; x.strokeStyle = '#2a1a10'; x.lineWidth = 1.6;
+      x.beginPath(); x.rect(px0, py, pw, 6); x.fill(); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(px0 + 1, py + 1, pw - 2, 1.6);
+      if (p[3]) { x.setLineDash([2, 3]); x.beginPath(); x.moveTo(px0 - 8, py + 3); x.lineTo(px0 - 2, py + 3); x.moveTo(px0 + pw + 2, py + 3); x.lineTo(px0 + pw + 8, py + 3); x.stroke(); x.setLineDash([]); }
+    });
+    // two little living towers standing guard
+    function tower(tx, base) {
+      x.fillStyle = '#efe2c4'; x.strokeStyle = '#2a1a10'; x.lineWidth = 1.4;
+      x.beginPath(); x.rect(tx - 4, base - 11, 8, 11); x.fill(); x.stroke();
+      x.fillStyle = color; x.beginPath(); x.moveTo(tx - 6, base - 11); x.lineTo(tx, base - 19); x.lineTo(tx + 6, base - 11); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = '#2a1a10'; x.fillRect(tx - 1, base - 7, 2, 3);
+    }
+    function topAt(tx) {
+      for (var i = 0; i < plats.length; i++) if (tx >= plats[i][0] && tx <= plats[i][0] + plats[i][2]) return plats[i][1];
+      return null;
+    }
+    [40, 160].forEach(function (tx) { var t = topAt(tx); if (t === null) { tx = tx < 100 ? plats[0][0] + 8 : plats[plats.length - 1][0] + plats[plats.length - 1][2] - 8; t = topAt(tx); } if (t !== null) tower(tx, t); });
     return c;
   }
 
@@ -510,15 +551,17 @@
     var arena = P.ARENAS.filter(function (a) { return a.id === r.arenaId; })[0];
     var diff = P.DIFFICULTIES.filter(function (d) { return d.id === r.difficultyId; })[0];
     var wrap = h('div', { class: 'kds' });
+    var roll = h('div', { class: 'kds-roll' });   // the scroll's wooden rollers (world skin)
     var box = h('div', { class: 'kds-box' });
-    wrap.appendChild(box);
+    roll.appendChild(box);
+    wrap.appendChild(roll);
 
     box.appendChild(h('div', { class: 'kds-h ' + (r.won ? 'win' : 'lose'), text: r.won ? 'VICTORY' : 'KNOCKED OUT' }));
     box.appendChild(h('div', { class: 'kds-sub', text: (arena ? arena.name : '') + ' · ' + (diff ? diff.name : '') +
       (r.won ? '' : ' · fell on wave ' + Math.min(r.wavesCleared + 1, r.totalWaves)) }));
 
     var stars = h('div', { class: 'kds-stars', style: r.story ? 'display:none' : '' });
-    for (var i = 0; i < 3; i++) stars.appendChild(h('i', { class: i < res.stars ? 'on' : '', style: 'animation-delay:' + (0.3 + i * 0.25) + 's', text: '★' }));
+    for (var i = 0; i < 3; i++) stars.appendChild(h('i', { class: i < res.stars ? 'on' : '', style: 'animation-delay:' + (0.55 + i * 0.22) + 's', html: global.KD && global.KD.Glyph ? global.KD.Glyph(i < res.stars ? 'star' : 'starOff') : '★' }));
     box.appendChild(stars);
     if (r.won && !r.story) box.appendChild(h('div', { class: 'kds-sub', style: 'font-size:12px',
       text: res.stars === 3 ? 'Flawless: no stocks lost' : res.stars === 2 ? 'Lose fewer stocks for 3 stars' : 'Lose fewer stocks for more stars' }));
@@ -528,11 +571,11 @@
     row('KOs', fmt(r.kos) + (r.bossKOs ? '  (' + r.bossKOs + ' boss)' : ''));
     row('Stocks lost', String(r.stocksLost));
     if (r.timeMs) row('Time', fmtTime(r.timeMs));
-    row('Gears', '⚙ +' + fmt(res.gears) + (res.bonusGears ? '  +' + fmt(res.bonusGears) + ' challenges' : ''));
+    row('Gears', '+' + fmt(res.gears) + (res.bonusGears ? '  +' + fmt(res.bonusGears) + ' challenges' : ''));
     row('XP', '+' + fmt(res.xp));
 
     var ra = res.rankAfter, rb = res.rankBefore;
-    box.appendChild(h('div', { style: 'text-align:left;margin-top:10px;font-weight:700',
+    box.appendChild(h('div', { class: 'kds-rank', style: 'text-align:left;margin-top:10px;font-weight:700',
       text: ra.rank > rb.rank ? 'RANK UP! ' + rb.rank + ' → ' + ra.rank : 'Rank ' + ra.rank }));
     var bar = h('i');
     box.appendChild(h('div', { class: 'kds-xp' }, [bar]));
@@ -541,7 +584,7 @@
 
     res.unlocked.forEach(function (u) { box.appendChild(h('div', { class: 'kds-new', html: '<b>NEW</b> ' + u })); });
     res.challenges.forEach(function (c) {
-      box.appendChild(h('div', { class: 'kds-new', html: '<b>CHALLENGE</b> ' + c.name + (c.gears ? ' · ⚙ ' + c.gears : '') }));
+      box.appendChild(h('div', { class: 'kds-new', html: '<b>CHALLENGE</b> ' + c.name + (c.gears ? ' · ' + gl('gear') + ' ' + c.gears : '') }));
     });
 
     var btn = h('button', { class: 'kdh-btn', style: 'margin-top:16px;width:100%', text: 'Continue', onclick: function () {

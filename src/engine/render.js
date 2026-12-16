@@ -561,7 +561,7 @@
       pa.last = e.percent;
       const pk = KD.Anim.step(pa.sp, 0, 1, 0.25, 0.3);
       g.save(); g.translate(s.x, s.y); g.scale(1 + pk * 0.6, 1 + pk);
-      g.font = '900 ' + size + 'px "Trebuchet MS", system-ui, sans-serif';
+      g.font = '900 ' + size + 'px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif';
       g.lineWidth = 4; g.strokeStyle = '#0b0b14';
       g.strokeText(txt, 0, 0);
       g.fillStyle = pctColor(e.percent);
@@ -595,7 +595,7 @@
       const pop = Math.min(1, age / 9);
       const sc = E.outBack(pop), sq = (1 - pop) * 0.35;
       g.save(); g.translate(s.x, s.y); g.scale(sc * (1 + sq), sc * (1 - sq * 0.6));
-      g.font = '900 ' + Math.round(14 * t.scale) + 'px "Trebuchet MS", system-ui, sans-serif';
+      g.font = '900 ' + Math.round(14 * t.scale) + 'px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif';
       g.lineWidth = 4; g.strokeStyle = '#0b0b14';
       g.strokeText(t.s, 0, 0); g.fillStyle = t.color; g.fillText(t.s, 0, 0);
       g.restore();

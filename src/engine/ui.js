@@ -192,7 +192,8 @@
     if (!G || G.over) return;
     G.paused = on === undefined ? !G.paused : on;
     if (G.paused) {
-      showOverlay('<div class="kd-panel"><h2>Paused</h2>' +
+      showOverlay('<div class="kd-panel kd-pause"><h2>Paused</h2>' +
+        '<p class="kd-sub">' + esc((G.story && G.story.title) || (KD.ARENAS[G.arenaId] && KD.ARENAS[G.arenaId].name) || '') + ' &middot; wave ' + Math.min(G.wave + 1, G.waves.length) + ' of ' + G.waves.length + '</p>' +
         '<button class="kd-btn kd-big" data-act="resume">Resume</button>' +
         '<button class="kd-btn" data-act="restart">Restart stage</button>' +
         '<button class="kd-btn" data-act="quit">' + (G.story && hasMap() ? 'Back to the map' : 'Quit to menu') + '</button>' + settingsHtml() + '</div>',
@@ -236,7 +237,7 @@
     const w = G.waves[G.wave];
     const towers = towerList(G);
     let html = '<div class="kd-hud">' +
-      '<div class="kd-row"><span class="kd-coins">' + Math.floor(G.coins) + '</span><span class="kd-stocks">' + '&#9679;'.repeat(Math.max(0, G.stocks)) + '<i>' + '&#9675;'.repeat(Math.max(0, G.maxStocks - G.stocks)) + '</i></span></div>' +
+      '<div class="kd-row"><span class="kd-coins' + (KD.Glyph ? ' g' : '') + '" title="Coins">' + (KD.Glyph ? KD.Glyph('coin') : '') + Math.floor(G.coins) + '</span>' + stocksHtml(G) + '</div>' +
       '<div class="kd-wave">Wave ' + Math.min(G.wave + 1, G.waves.length) + ' / ' + G.waves.length + (w && w.name && !/^Wave \d+$/.test(w.name) ? ' &middot; ' + esc(w.name) : '') + '</div>' +
       (w && w.modifiers && w.modifiers.length ? '<div class="kd-mods">' + w.modifiers.map((m) => '<span>' + esc((KD.WAVE_MODS && KD.WAVE_MODS[m] && KD.WAVE_MODS[m].name) || m) + '</span>').join('') + '</div>' : '') +
       '<div class="kd-row kd-ctrl">' +
@@ -244,7 +245,7 @@
         ? '<button class="kd-btn kd-go kd-rush" data-act="wave" title="Send the next wave now for bonus coins">Rush next +' + Game.earlyBonus() + ' (N)</button>'
         : '<button class="kd-btn kd-go" data-act="wave" ' + (G.phase !== 'build' ? 'disabled' : '') + '>' + (G.phase === 'build' ? 'Start wave (N)' : 'Fighting...') + '</button>') +
       '<button class="kd-btn kd-small" data-act="speed">' + G.speed + 'x</button>' +
-      '<button class="kd-btn kd-small" data-act="pause">II</button></div></div>';
+      '<button class="kd-btn kd-small" data-act="pause" title="Pause (Space)">' + (KD.Glyph ? KD.Glyph('pause') : 'II') + '</button></div></div>';
     html += '<div class="kd-build">' + towers.map((id, i) => {
       const d = KD.TOWERS[id], cost = Game.towerCost(id);
       return '<button class="kd-tower' + (G.placing === id ? ' on' : '') + (G.coins < cost ? ' poor' : '') + '" data-build="' + id + '" title="' + esc(d.desc || '') + '">' +
@@ -253,6 +254,13 @@
     if (KD.Stage && KD.Stage.sideHtml) { try { html += KD.Stage.sideHtml(G) || ''; } catch (err) { console.error(err); } }
     html += '<div class="kd-sel">' + (sel ? selPanel(G, sel) : '<p class="kd-hint">Pick a striker, then click the ground beside the path. Click a striker to upgrade it.</p>') + '</div>';
     side.innerHTML = html;
+  }
+
+  // Stocks are the Keeper's lantern flames: lit ones left, snuffed ones lost.
+  function stocksHtml(G) {
+    const on = Math.max(0, G.stocks), off = Math.max(0, G.maxStocks - G.stocks);
+    if (!KD.Glyph) return '<span class="kd-stocks">' + '&#9679;'.repeat(on) + '<i>' + '&#9675;'.repeat(off) + '</i></span>';
+    return '<span class="kd-stocks g" title="Stocks: ' + on + ' left">' + KD.Glyph('flame').repeat(on) + '<i>' + KD.Glyph('flameOut').repeat(off) + '</i></span>';
   }
 
   let panelClick = null;

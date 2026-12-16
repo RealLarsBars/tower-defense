@@ -558,7 +558,7 @@
     g.lineTo(b.x, b.y); g.stroke();
   }
   function label(g, s, x, y, color, size) {
-    g.font = '900 ' + (size || 12) + 'px "Trebuchet MS", system-ui, sans-serif';
+    g.font = '900 ' + (size || 12) + 'px "Alegreya Sans", "Trebuchet MS", system-ui, sans-serif';
     g.textAlign = 'center';
     g.lineWidth = 4; g.strokeStyle = '#0b0b14';
     g.strokeText(s, x, y);
