@@ -13,15 +13,106 @@
   <div id="kd-stage"><div id="kd-overlay"></div></div>
   <div id="kd-side"></div>
 </div>
-<div id="kd-bosskey">
-  <h1>Q4 planning notes</h1>
-  <ul>
-    <li>Review open action items from last sync</li>
-    <li>Confirm owners for the January milestones</li>
-    <li>Draft budget assumptions and share for comment</li>
-    <li>Follow up on vendor timelines</li>
-  </ul>
-  <p style="color:#999;font-size:12px">Press B to return.</p>
+<div id="kd-bosskey" aria-hidden="true">
+  <div class="bk-bar">
+    <span class="bk-doc">Facial aesthetics trends &ndash; research notes</span>
+    <span class="bk-meta">Last edited 4 min ago &middot; Saved</span>
+  </div>
+  <div class="bk-wrap">
+    <nav class="bk-toc">
+      <div class="bk-toc-h">Outline</div>
+      <a>1. Summary</a>
+      <a>2. Procedure mix</a>
+      <a>3. Who is getting what</a>
+      <a>4. Drivers</a>
+      <a>5. Open questions</a>
+      <a>References</a>
+    </nav>
+    <article class="bk-page">
+      <h1>Trends in facial plastic surgery and non-surgical facial procedures</h1>
+      <p class="bk-sub">Working notes &middot; literature skim + survey summaries &middot; draft 3</p>
+
+      <h2>1. Summary</h2>
+      <p>Demand for facial procedures has kept growing, but the mix keeps shifting away from large surgical changes toward smaller, staged, &ldquo;maintenance&rdquo; treatments. Most survey summaries I went through agree on three things: injectables dominate by volume, patients are starting younger, and the surgical procedures that are growing (eyelid surgery, rhinoplasty, deep-plane facelifts) are increasingly sold as <em>refinements</em> rather than transformations [1][3].</p>
+      <p>Recovery time is the single most cited factor in procedure choice, ahead of cost [2]. That lines up with the growth in combined approaches: a minor surgical step plus energy-based skin treatment and neuromodulator follow-ups.</p>
+
+      <h2>2. Procedure mix</h2>
+      <p>Rough share of facial procedures by category, pulled together from the practice survey summaries (rounded, so rows don&rsquo;t add to exactly 100).</p>
+      <table class="bk-tbl">
+        <thead><tr><th>Category</th><th>Share, 2019</th><th>Share, 2025</th><th>Change</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Neuromodulators</td><td>41%</td><td>44%</td><td class="up">+3</td><td>Still the entry point for most first-time patients</td></tr>
+          <tr><td>Dermal fillers</td><td>24%</td><td>21%</td><td class="dn">&minus;3</td><td>Some &ldquo;filler fatigue&rdquo;; more dissolving requests</td></tr>
+          <tr><td>Energy-based skin (laser, RF, microneedling)</td><td>14%</td><td>17%</td><td class="up">+3</td><td>Often paired with surgery</td></tr>
+          <tr><td>Blepharoplasty</td><td>7%</td><td>7%</td><td>0</td><td>Stable; functional + cosmetic overlap</td></tr>
+          <tr><td>Rhinoplasty (incl. preservation)</td><td>6%</td><td>5%</td><td class="dn">&minus;1</td><td>Fewer, but more revision cases</td></tr>
+          <tr><td>Face / neck lift</td><td>5%</td><td>6%</td><td class="up">+1</td><td>Deep-plane technique mentioned constantly</td></tr>
+          <tr><td>Chin / jawline (implant or fat)</td><td>3%</td><td>4%</td><td class="up">+1</td><td>&ldquo;Profile balancing&rdquo; framing</td></tr>
+        </tbody>
+      </table>
+
+      <div class="bk-fig">
+        <svg viewBox="0 0 560 210" width="560" height="210" role="img" aria-label="Share of facial procedures by category, 2019 vs 2025">
+          <g font-size="11" fill="#5f6368">
+            <line x1="40" y1="170" x2="550" y2="170" stroke="#dadce0"/>
+            <line x1="40" y1="122" x2="550" y2="122" stroke="#f1f3f4"/>
+            <line x1="40" y1="74" x2="550" y2="74" stroke="#f1f3f4"/>
+            <line x1="40" y1="26" x2="550" y2="26" stroke="#f1f3f4"/>
+            <text x="32" y="174" text-anchor="end">0</text>
+            <text x="32" y="126" text-anchor="end">15</text>
+            <text x="32" y="78" text-anchor="end">30</text>
+            <text x="32" y="30" text-anchor="end">45</text>
+          </g>
+          <g>
+            <rect x="56" y="39" width="22" height="131" fill="#9aa0a6"/><rect x="80" y="29" width="22" height="141" fill="#1a73e8"/>
+            <rect x="128" y="93" width="22" height="77" fill="#9aa0a6"/><rect x="152" y="103" width="22" height="67" fill="#1a73e8"/>
+            <rect x="200" y="125" width="22" height="45" fill="#9aa0a6"/><rect x="224" y="116" width="22" height="54" fill="#1a73e8"/>
+            <rect x="272" y="148" width="22" height="22" fill="#9aa0a6"/><rect x="296" y="148" width="22" height="22" fill="#1a73e8"/>
+            <rect x="344" y="151" width="22" height="19" fill="#9aa0a6"/><rect x="368" y="154" width="22" height="16" fill="#1a73e8"/>
+            <rect x="416" y="154" width="22" height="16" fill="#9aa0a6"/><rect x="440" y="151" width="22" height="19" fill="#1a73e8"/>
+            <rect x="488" y="160" width="22" height="10" fill="#9aa0a6"/><rect x="512" y="157" width="22" height="13" fill="#1a73e8"/>
+          </g>
+          <g font-size="11" fill="#3c4043" text-anchor="middle">
+            <text x="79" y="186">Neuromod.</text><text x="151" y="186">Fillers</text><text x="223" y="186">Energy</text>
+            <text x="295" y="186">Bleph.</text><text x="367" y="186">Rhino.</text><text x="439" y="186">Lift</text><text x="511" y="186">Chin/jaw</text>
+          </g>
+          <g font-size="11" fill="#3c4043">
+            <rect x="380" y="6" width="10" height="10" fill="#9aa0a6"/><text x="394" y="15">2019</text>
+            <rect x="440" y="6" width="10" height="10" fill="#1a73e8"/><text x="454" y="15">2025</text>
+          </g>
+        </svg>
+        <div class="bk-cap">Fig. 1. Share of facial procedures by category (%), from the table above.</div>
+      </div>
+
+      <h2>3. Who is getting what</h2>
+      <ul>
+        <li><b>25&ndash;34:</b> fastest-growing group for neuromodulators (&ldquo;prejuvenation&rdquo;). Lots of lip and jawline interest, mostly non-surgical.</li>
+        <li><b>35&ndash;54:</b> biggest share of blepharoplasty and combined skin + injectable plans. Most likely to ask about downtime first.</li>
+        <li><b>55+:</b> face/neck lift demand up; patients want results that &ldquo;don&rsquo;t look done&rdquo; and ask about longevity of results vs. repeat injectables [4].</li>
+        <li>Share of male patients is small but rising, concentrated in eyelids, neuromodulators and jawline.</li>
+      </ul>
+
+      <h2>4. Drivers</h2>
+      <p>Video calls and front-facing cameras come up in almost every source as a trigger for a first consult [2]. Price transparency and financing plans lower the barrier for surgical options. On the other side, more patients now arrive having already had multiple filler sessions, which changes surgical planning (dissolving first, waiting, then reassessing) [5].</p>
+      <blockquote>Takeaway for now: the &ldquo;natural result&rdquo; framing isn&rsquo;t just marketing &ndash; it is changing which procedures get chosen and in what order.</blockquote>
+
+      <h2>5. Open questions</h2>
+      <ul>
+        <li>How durable is the deep-plane lift trend vs. older SMAS techniques? Need long-term follow-up data.</li>
+        <li>Revision rhinoplasty: is the increase real or just better reporting?</li>
+        <li>Find better data on combined-procedure outcomes (same-day vs. staged).</li>
+      </ul>
+
+      <h2>References</h2>
+      <ol class="bk-refs">
+        <li>Annual practice survey summary, facial procedures section. Specialty society report, 2025.</li>
+        <li>Patient priorities in elective facial procedures: a cross-sectional questionnaire study. Review article, 2024.</li>
+        <li>Shifts in surgical vs. minimally invasive facial rejuvenation over five years. Retrospective cohort, 2024.</li>
+        <li>Patient-reported outcomes after face and neck lift: systematic review. 2023.</li>
+        <li>Managing prior filler in patients presenting for facial surgery. Clinical commentary, 2025.</li>
+      </ol>
+    </article>
+  </div>
 </div>
 <script>
 // Load order: engine core, Three.js, feature files (each optional), then the engine.
@@ -31,6 +122,7 @@
     'vendor/three.min.js',
     'src/anim.js',
     'src/glyphs.js',
+    '?src/bosskey-pages.js',
     // feature files from the other threads; missing ones are skipped
     '?src/progress.js',
     '?src/hub.js',
