@@ -27,16 +27,16 @@ a Jabber to First). The engine's names `percent` and `close` also work.
 chapter numbers are a fallback; the story campaign's `unlocks` lists win
 (currently Gale 4-1, Trapper 5-1, Tether 6-1, Coach 7-1).
 
-### Jabber (`jabber`) · $60 · chapter 1
+### Jabber (`jabber`) · $50 · chapter 1
 
 Fast jabs that pile on damage % and keep enemies in hitstun. Targeting: First, Last, Low %, High %, Closest.
 
 - **Flurry**: Quick Hands ($50): Endlag -3 frames. → Five-Piece ($90): 5 hits per combo instead of 3. → Hundred Fists ($220): Keeps jabbing while the target is in range; the last hit launches with big knockback.
 - **Pressure**: Heavy Knuckles ($60): +1 damage per hit. → Rattle ($100): Hits apply Rattled: +5% knockback taken per stack, up to 5 stacks. → Shatter Point ($200): At 5 Rattled stacks, the next hit from any tower deals double knockback and clears the stacks.
 
-### Slugger (`slugger`) · $110 · chapter 1
+### Slugger (`slugger`) · $100 · chapter 1
 
-Slow charged smash. Useless at 0%, devastating at 100%. Targeting: High %, First, Heaviest, Near edge, Boss.
+Slow charged smash. Useless at 0%, devastating at 100%. Targeting: First, High %, Heaviest, Near edge, Boss.
 
 - **Sweet Spot**: Grip Tape ($70): Startup -6 frames. → Sweet Spot ($130): Targets at the tip of range take 1.6x knockback. → Home Run ($280): Sweet-spot hits on enemies over 120% are an instant KO (bosses take 2.5x knockback instead).
 - **Earthshaker**: Wind-Up ($60): +5 damage. → Shockwave ($140): Hits every enemy within 60 px of the target at half knockback. → Earthquake ($260): Splash grows to 110 px at full power and stuns for 45 frames.
@@ -50,7 +50,7 @@ Spins a hitbox around itself and shoves everything nearby. Targeting: Closest.
 
 ### Spiker (`spiker`) · $100 · chapter 2
 
-Spikes enemies downward. Instant KO over a pit. Targeting: First, High %, Heaviest, Closest.
+Spikes enemies downward. Instant KO over a pit. It can hit airborne enemies (hoppers, hovering bosses) even though it is a ground tower; a grounded target gets a short bounce away from it. Targeting: First, High %, Heaviest, Closest.
 
 - **Meteor**: Long Reach ($60): Range +25 px, so it covers more pit edge. → Crack ($120): Spiked enemies off a pit at 80%+ crack the floor: KO anyway. → Crater ($270): Every 6th spike opens a temporary pit on the path for 5 seconds.
 - **Pile Driver**: Hammer Head ($60): +4 damage. → Bury ($110): Hits on ground bury the enemy for 70 frames (they cannot move). → Deep Bury ($240): Buried enemies take double damage % from every tower.

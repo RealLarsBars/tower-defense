@@ -55,10 +55,10 @@
   // (overwrite), special (named behaviours the engine implements; merged).
   var TOWERS = {
     jabber: {
-      name: 'Jabber', cost: 60, unlock: 1, color: '#4fc3f7', tags: ['builder', 'melee'],
+      name: 'Jabber', cost: 50, unlock: 1, color: '#4fc3f7', tags: ['builder', 'melee'],
       blurb: 'Fast jabs that pile on damage % and keep enemies in hitstun.',
       stats: { range: 70, hitRadius: 18, startup: 3, active: 2, endlag: 9, hits: 3,
-               damage: 2, kbGrowth: 20, baseKb: 4, launch: 'away' },
+               damage: 2, kbGrowth: 30, baseKb: 8, launch: 'away' },
       targeting: ['first', 'last', 'lowPct', 'highPct', 'closest'], defaultTarget: 'first',
       paths: [
         { name: 'Flurry', desc: 'More hits, faster.', tiers: [
@@ -78,11 +78,11 @@
     },
 
     slugger: {
-      name: 'Slugger', cost: 110, unlock: 1, color: '#ff7043', tags: ['finisher', 'melee'],
+      name: 'Slugger', cost: 100, unlock: 1, color: '#ff7043', tags: ['finisher', 'melee'],
       blurb: 'Slow charged smash. Useless at 0%, devastating at 100%.',
-      stats: { range: 80, hitRadius: 26, startup: 24, active: 4, endlag: 40, hits: 1,
+      stats: { range: 80, hitRadius: 26, startup: 22, active: 4, endlag: 32, hits: 1,
                damage: 16, kbGrowth: 95, baseKb: 30, launch: 'away' },
-      targeting: ['highPct', 'first', 'heavy', 'nearEdge', 'boss'], defaultTarget: 'highPct',
+      targeting: ['first', 'highPct', 'heavy', 'nearEdge', 'boss'], defaultTarget: 'first',
       paths: [
         { name: 'Sweet Spot', desc: 'Precision finisher.', tiers: [
           { name: 'Grip Tape', cost: 70, desc: 'Startup -6 frames.', mods: { add: { startup: -6 } } },
@@ -498,6 +498,7 @@
       startup: stats.startup, active: stats.active, cooldown: stats.endlag,
       damage: stats.damage, baseKb: stats.baseKb, kbGrowth: stats.kbGrowth,
       hitType: HIT_TYPES[id] || 'single', ground: !AIR_TOWERS[id],
+      antiAir: id === 'spiker', // ground tower that can still target airborne enemies (to spike them)
       unlock: t.unlock, tags: t.tags.slice(), targetingModes: t.targeting.slice(),
       defaultTarget: t.defaultTarget,
       upgrades: t.paths // free-form per the engine contract
@@ -710,7 +711,9 @@
       ranged: !!opts.ranged,
       spike: launch === 'down',
       stun: opts.stun || 0,
-      shieldDamage: num(opts.shieldDamage, s.shieldDamage || 0),
+      // Shields soak the hit's damage unless the tower has its own shield stat
+      // (Zapper). Passing 0 here used to make every other tower bounce off.
+      shieldDamage: opts.shieldDamage != null ? opts.shieldDamage : (s.shieldDamage ? Math.max(s.shieldDamage, num(opts.damage, s.damage) * dmgMult) : undefined),
       noStale: d.buffs.noStale,
       ignoreShield: !!opts.ignoreShield,
       ko: !!opts.ko
@@ -804,6 +807,10 @@
       if (sp.bury && !e.airborne) {
         opts.stun = sp.bury.duration; opts.launch = 'none';
         setStatus(e, 'buried', sp.bury.duration, function (k) { k.dmgTakenMult = Math.max(k.dmgTakenMult, sp.bury.damageTakenMult || 1); });
+      } else if (!e.airborne) {
+        // Ground bounce: a grounded target pops off the floor away from the
+        // Spiker instead of just being stunned, so it can still feed a pit or edge.
+        opts.launch = 'away'; opts.kbMult = 0.8;
       }
       doHit(t, e, opts, ctx);
       if (sp.crater && t.data.fires % sp.crater.every === 0) {
@@ -958,7 +965,12 @@
   }
 
   // ---- upgrade panel ----
-  function costWithDiscount(t, cost) { return Math.round(cost * (1 - ((t.data.buffs && t.data.buffs.discount) || 0))); }
+  // Upgrade price: run cost multiplier (Inflation mutator, Bulk Order perk) and Coach discount.
+  function costWithDiscount(t, cost) {
+    var G = root.KD && root.KD.Game && typeof root.KD.Game.state === 'function' ? root.KD.Game.state() : null;
+    var cm = G && G.mods && typeof G.mods.costMult === 'number' ? G.mods.costMult : 1;
+    return Math.round(cost * cm * (1 - ((t.data.buffs && t.data.buffs.discount) || 0)));
+  }
 
   function coinsGet(ctx) {
     var c = ctx.coins;

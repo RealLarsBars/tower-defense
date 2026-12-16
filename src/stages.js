@@ -135,7 +135,7 @@
         { type: 'thinice', hole: 1 },
         { type: 'thinice', hole: 2 },
         { type: 'swinger', look: 'crate', pivot: [-170, 305], len: 640, amp: 0.34, period: 300, r: 26,
-          damage: 9, baseKb: 34, kbGrowth: 70 },
+          damage: 5, baseKb: 16, kbGrowth: 38 },
       ],
       freePlayMods: ['ice'],
     },
@@ -165,7 +165,7 @@
       elements: [
         { type: 'bell', x: 480, y: 250, r: 30, cool: 360 },
         { type: 'swinger', look: 'anchor', pivot: [-200, 390], len: 610, amp: 0.36, period: 420, r: 30,
-          damage: 10, baseKb: 40, kbGrowth: 65 },
+          damage: 6, baseKb: 20, kbGrowth: 40 },
         { type: 'tilt', period: 1320, amount: 0.05 },
       ],
       freePlayMods: ['low_gravity', 'anchor_sway'],
@@ -557,12 +557,12 @@
   EL.thinice = {
     init(el, ctx) { el.h = ctx.arena.holes[el.hole]; el.cracks = 0; el.timer = 0; el.heavy = 0; },
     crack(el, ctx, n, x, y) {
-      if (el.timer > 0) return;
+      if (el.timer > 0 || el.solid > 0) return;
       el.cracks = Math.min(3, el.cracks + n);
       el.shake = 12;
       ctx.fx('stageCrack', x, y, { color: '#e0f7ff' });
       if (el.cracks >= 3) {
-        el.h.open = true; el.timer = 300;
+        el.h.open = true; el.timer = 180; // was 300: three open holes on the lanes were eating whole waves
         const r = el.h.rect;
         say(ctx, 'ICE BREAK!', r[0] + r[2] / 2, r[1] - 8, '#e0f7ff');
         ctx.shake(5);
@@ -570,6 +570,7 @@
     },
     update(el, ctx) {
       if (el.shake > 0) el.shake--;
+      if (el.solid > 0) el.solid--;
       const r = el.h.rect;
       if (el.timer > 0) {
         el.timer--;
@@ -577,7 +578,8 @@
           if (!live(e) || e.airborne) continue;
           if (rectHas(r, e.x, e.y)) { tag(e, 'THIN ICE'); ctx.fall(e, 'fall'); ctx.fx('stageSplash', e.x, e.y, { color: '#e0f7ff' }); }
         }
-        if (el.timer === 0) { el.h.open = false; el.cracks = 0; say(ctx, 'refrozen', r[0] + r[2] / 2, r[1] - 8, '#9bd'); }
+        // freshly refrozen ice holds for a few seconds before it can crack again
+        if (el.timer === 0) { el.h.open = false; el.cracks = 0; el.solid = 300; say(ctx, 'refrozen', r[0] + r[2] / 2, r[1] - 8, '#9bd'); }
         return;
       }
       let heavyOn = false;
@@ -615,7 +617,7 @@
       for (const e of ctx.enemies) {
         if (!live(e)) continue;
         if (hyp(e.x - p.x, e.y - p.y) > el.r + e.radius) continue;
-        if (!ready(e, 'swing' + el.i, 45)) continue;
+        if (!ready(e, 'swing' + el.i, 90)) continue;
         const res = ctx.hit(e, { damage: el.damage, baseKb: el.baseKb, kbGrowth: el.kbGrowth, angle: ang, source: 'crate', noStale: true, ranged: true });
         if (res) {
           tag(e, el.look === 'anchor' ? 'ANCHOR' : 'CARGO');
@@ -640,7 +642,7 @@
         if (!air) continue;
         const dx = el.x - e.x, dy = el.y - e.y, d = hyp(dx, dy);
         if (d > el.cur || d < 1) continue;
-        const pull = (0.22 + 0.18 * el.boost) * (1 - d / el.cur) + 0.04;
+        const pull = (0.17 + 0.18 * el.boost) * (1 - d / el.cur) + 0.03;
         if (e.recovering) {
           // recovering enemies get dragged off their way back
           e.recovering = false; e.vx = (dx / d) * 2; e.vy = (dy / d) * 2;
@@ -677,7 +679,7 @@
         say(ctx, 'BONG!', el.x, el.y - 44, '#ffd166');
         for (const o of ctx.enemies) {
           if (!live(o)) continue;
-          zapHit(ctx, o, 10, 30);
+          zapHit(ctx, o, 7, 30);
           tag(o, 'BELL');
         }
       }
@@ -699,8 +701,9 @@
   // ---------------------------------------------------------------- modifiers
   function setupMods(ctx, G) {
     const A = ctx.arena, M = ST.mods;
-    if (M.has('ice')) { A.friction = 0.958; A.airFriction = 0.93; }
-    if (M.has('low_gravity')) { A.airFriction = 0.94; A.hitstunMult = 1.3; }
+    // (balance pass: these two made worlds 6-8 the easiest in the game, so they are a bit milder)
+    if (M.has('ice')) { A.friction = 0.952; A.airFriction = 0.928; }
+    if (M.has('low_gravity')) { A.airFriction = 0.934; A.hitstunMult = 1.2; }
     if (M.has('wind_right')) A.wind = 0.035;
     if (M.has('wind_shifting')) A.wind = 0.03;
     if (M.has('fast_platform')) A.movers.forEach((m) => { m.period = Math.round(m.period / 2); });

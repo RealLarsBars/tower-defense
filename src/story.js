@@ -82,6 +82,10 @@
       bossData: s.boss ? D().bosses[s.boss] : null,
       perks: activePerks(s),
       unlockedTowers: unlockedTowers(),
+      // every stage starts from an empty field, so later worlds start richer
+      startCoinsBonus: s.endless ? 0 : 25 * Math.max(0, (parseInt(s.id, 10) || 1) - 1),
+      // ...and their enemies are a little heavier, so the late game keeps some bite
+      enemyWeightMult: s.endless ? 1 : 1 + 0.03 * Math.max(0, (parseInt(s.id, 10) || 1) - 1),
       goal: s.goal || '',
       bonus: s.bonus || null,
     };

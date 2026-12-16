@@ -53,13 +53,13 @@
 
   // ------------------------------------------------------------ campaign
   // Four acts of five waves. Each act introduces new enemies, has a
-  // mini-boss on its 3rd wave and a boss on its 5th.
+  // mini-boss (4th wave in act 1, 3rd after) and a boss on its 5th.
   const campaign = [
     // Act 1: the basics
-    { name: 'First Contact', groups: [G('blob', 8, 70)] },
+    { name: 'First Contact', groups: [G('blob', 6, 70)] },
     { name: 'Heavy Feet', groups: [G('blob', 8, 55), G('brick', 3, 150, 4 * S)] },
-    { name: 'The Wall', mini: 'ironclad', groups: [G('blob', 6, 60), G('bouncer', 5, 80, 3 * S), G('ironclad', 1, 0, 7 * S)] },
-    { name: 'Shields Up', modifiers: ['bounty'], groups: [G('guard', 4, 110), G('bouncer', 6, 60, 2 * S), G('floater', 5, 80, 6 * S)] },
+    { name: 'Shields Up', groups: [G('guard', 3, 120), G('blob', 5, 60, 2 * S), G('floater', 3, 90, 6 * S)] },
+    { name: 'The Wall', mini: 'ironclad', groups: [G('blob', 6, 60), G('bouncer', 3, 90, 3 * S), G('ironclad', 1, 0, 7 * S)] },
     { name: 'Grumble', boss: 'grumble', groups: [G('blob', 10, 45), G('brick', 2, 200, 3 * S), G('grumble', 1, 0, 6 * S)] },
 
     // Act 2: tricks
@@ -116,6 +116,8 @@
     };
   }
   const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+  // how much the wave's modifiers multiply enemy counts when baked (Swarm x2, Bounty x1.2)
+  const spawnCountMult = (mods) => (mods || []).reduce((k, m) => k * ((WAVE_MODS[m] && WAVE_MODS[m].spawn && WAVE_MODS[m].spawn.count) || 1), 1);
 
   function generate(n, rng) {
     rng = rng || mulberry(n * 7919);
@@ -150,6 +152,7 @@
     }
     const modDifficulty = wave.modifiers.reduce((s, m) => s + (WAVE_MODS[m].difficulty || 0), 0);
     budget *= 1 - Math.min(0.3, modDifficulty * 0.04);
+    budget /= spawnCountMult(wave.modifiers);
 
     // fill groups
     const groupCount = 2 + Math.min(3, Math.floor(n / 6));
@@ -293,7 +296,7 @@
     for (let k = 1; k <= waveCount; k++) {
       const last = k === waveCount;
       const t = waveCount > 1 ? (k - 1) / (waveCount - 1) : 1;
-      let budget = (8 + 3.6 * (w - 1) + 1.5 * (s - 1)) * (0.7 + 0.9 * t);
+      let budget = (6.5 + 3.6 * (w - 1) + 1.75 * (s - 1)) * (0.55 + (1.05 + 0.2 * (w - 1)) * t); // later worlds climb harder within a stage
       const wave = { id: id + '-' + k, n: k, stage: id, name: '', modifiers: [], groups: [], bonus: 10 + w * 4 + k * 2 };
       let delay = 0;
 
@@ -311,13 +314,15 @@
 
       // modifiers ramp up with the world
       const modChance = w < 2 ? 0 : w < 4 ? (k % 3 === 0 ? 0.8 : 0.1) : w < 7 ? 0.5 : 0.85;
-      if (!(boss && last && w < 7) && rng() < modChance) {
+      // wave 1 is always clean, so a stage never opens on a pile-up
+      if (k > 1 && !(boss && last && w < 7) && rng() < modChance) {
         wave.modifiers.push(pick(rng, modPool));
-        if (w >= 7 && rng() < 0.35) { const m2 = pick(rng, modPool); if (!wave.modifiers.includes(m2)) wave.modifiers.push(m2); }
+        if (w >= 7 && k > 3 && rng() < 0.35) { const m2 = pick(rng, modPool); if (!wave.modifiers.includes(m2)) wave.modifiers.push(m2); }
       }
       if (k === tideWave && !wave.boss) wave.modifiers.unshift(tide);
       const modDiff = wave.modifiers.reduce((a, m) => a + (WAVE_MODS[m].difficulty || 0), 0);
       budget *= 1 - Math.min(0.3, modDiff * 0.05);
+      budget /= spawnCountMult(wave.modifiers); // Swarm/Bounty multiply the count when baked: keep the threat the same
 
       // the debut enemy shows up alone on wave 2 (or 1 in short stages), then mixes in
       const groupsWanted = Math.min(4, 1 + Math.floor((w + k) / 3));

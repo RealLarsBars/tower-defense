@@ -44,7 +44,7 @@
     bouncer: {
       name: 'Sparkhopper', element: 'shock', weight: 75, speed: 1.0, radius: 10, coins: 4, threat: 2,
       color: '#f2c94c', shape: 'spring',
-      traits: { jump: { every: 100, air: 34 } },
+      traits: { jump: { every: 120, air: 30 } },
       desc: "A spring-legged toad full of static. Hops every couple of seconds; low hits whiff mid-hop.",
     },
     guard: {
@@ -76,7 +76,7 @@
     mender: {
       name: 'Bog Mender', element: 'poison', weight: 85, speed: 0.7, radius: 12, coins: 6, threat: 3,
       color: '#5fd3a8', shape: 'cross',
-      traits: { healAura: { every: 90, radius: 80, amount: 12 } },
+      traits: { healAura: { every: 90, radius: 80, amount: 8 } },
       desc: "A swamp toad-witch. Pulses a healing mist that knocks 12% off nearby allies. Toxin stops it.",
     },
     anchor: {
@@ -92,7 +92,7 @@
       desc: "A crystal egg. At 60% it cracks into three Shardlings, each keeping half its %.",
     },
     bit: {
-      name: 'Shardling', element: 'ice', elemAttack: false, weight: 45, speed: 1.15, radius: 7, coins: 1, threat: 0.5,
+      name: 'Shardling', element: 'ice', elemAttack: false, weight: 45, speed: 1.15, radius: 7, coins: 1, threat: 0.8,
       color: '#c9f0ff', shape: 'blob',
       desc: "A chip of ice on tiny legs. Quick, and flies a mile if you touch it.",
     },
@@ -121,7 +121,7 @@
       desc: "A floating crystal. While it glows, ranged shots bounce back and jam the shooter.",
     },
     ferry: {
-      name: 'Cauldron Crawler', element: 'poison', weight: 140, speed: 0.55, radius: 16, coins: 8, threat: 4,
+      name: 'Cauldron Crawler', element: 'poison', weight: 140, speed: 0.55, radius: 16, coins: 8, threat: 6,
       color: '#6b8f3a', shape: 'barrel',
       traits: { cargo: { type: 'blob', count: 3 } },
       desc: "A walking cauldron carrying three Glooplings. KO it and they spill out where it fell.",
@@ -234,8 +234,8 @@
       name: 'The Sifter', element: 'poison', weight: 150, speed: 0.45, radius: 22, coins: 90, threat: 25,
       color: '#80ed99', shape: 'jelly', boss: true, stocks: 2, leakCost: 4,
       phases: [
-        { name: 'Drifting', traits: { hover: { downtime: 150 }, spawner: { every: 200, type: 'floater', count: 2 }, recover: { count: 4 } } },
-        { name: 'Churning', speedMult: 1.3, traits: { hover: { downtime: 110 }, spawner: { every: 170, type: 'bouncer', count: 2 }, recover: { count: 4 }, blink: { every: 300, dist: 60 } } },
+        { name: 'Drifting', traits: { hover: { downtime: 180 }, spawner: { every: 240, type: 'floater', count: 2 }, recover: { count: 3 } } },
+        { name: 'Churning', speedMult: 1.2, traits: { hover: { downtime: 160 }, spawner: { every: 170, type: 'bouncer', count: 2 }, recover: { count: 4 }, blink: { every: 300, dist: 60 } } },
       ],
       desc: 'Boss of The Sieve. A floating bog jelly that leaks spore clouds. Hovers, so ground towers whiff: spike it down, then punish.',
     },

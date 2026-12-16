@@ -69,7 +69,7 @@
     return {
       raw: cfg,
       stocks: num(cfg.stocks, 4),
-      startCoins: 150 + num(cfg.startCoins, 0) + num(cfg.startCoinsBonus, 0),
+      startCoins: 200 + num(cfg.startCoins, 0) + num(cfg.startCoinsBonus, 0),
       towers: Array.isArray(cfg.towers) && cfg.towers.length ? cfg.towers : Object.keys(KD.TOWERS),
       enemy: {
         weightMult: num(e.weightMult, 1), speedMult: num(e.speedMult, 1), countMult: num(e.countMult, 1),
@@ -80,9 +80,9 @@
         cooldownMult: num(m.cooldownMult, 1), rangeMult: num(m.rangeMult, 1),
         critChance: num(m.critChance, 0), critMult: num(m.critMult, 1.6),
         staleDecayMult: num(m.staleDecayMult, 1), highPercentKbBonus: num(m.highPercentKbBonus, 0),
-        koCoinMult: num(m.koCoinMult, 1), sellRefund: 0.7 + num(m.sellRefund, 0),
+        koCoinMult: 1.35 * num(m.koCoinMult, 1), // base KO pay is 1.35x the enemy's listed coins sellRefund: 0.7 + num(m.sellRefund, 0),
         interestRate: num(m.interestRate, 0), rerolls: num(m.rerolls, 0),
-        upgradeChoices: 3 + num(m.upgradeChoices, 0), costMult: num(m.costMult, 1),
+        upgradeChoices: 3 + num(m.upgradeChoices, 0), costMult: num(m.costMult, 1), waveBonusMult: num(m.waveBonusMult, 1),
         shieldDmgMult: num(m.shieldDmgMult, 1), stockOnBossKO: num(m.stockOnBossKO, 0),
         lastStandKb: num(m.lastStandKb, 0),
       },
@@ -146,6 +146,9 @@
       ? Progress.getRunConfig(arenaDef.id, difficultyId, mutatorIds)
       : defaultRunConfig(arenaDef.id, difficultyId, mutatorIds);
     const cfg = normalize(rawCfg || defaultRunConfig(arenaDef.id, difficultyId, mutatorIds));
+    // later story worlds start richer: every stage starts from an empty field
+    if (opts.story) cfg.startCoins += num(opts.story.startCoinsBonus, 0);
+    if (opts.story) cfg.enemy.weightMult *= num(opts.story.enemyWeightMult, 1);
     if (opts.story && Array.isArray(opts.story.unlockedTowers) && opts.story.unlockedTowers.length) {
       cfg.towers = opts.story.unlockedTowers.filter((id) => KD.TOWERS[id]);
     }
@@ -634,7 +637,7 @@
 
   function inRange(t, range) {
     return G.enemies.filter((e) => !e.dead && !e.falling && e.invuln <= 0 &&
-      !(e.airborne && t.def.ground && t.def.hitType !== 'projectile') &&
+      !(e.airborne && t.def.ground && t.def.hitType !== 'projectile' && !t.def.antiAir) &&
       dist(t.x, t.y, e.x, e.y) <= range + e.radius);
   }
 
@@ -737,7 +740,7 @@
     G.waveMods = [];
     const w = G.wave;
     G.wave++;
-    const bonus = 20 + 5 * w;
+    const bonus = Math.round((35 + 8 * w) * G.mods.waveBonusMult);
     const interest = Math.floor(G.coins * G.mods.interestRate);
     G.coins += bonus + interest;
     floatText('Wave clear +' + (bonus + interest), KD.W / 2, 80, '#90f1ef', 1.4);

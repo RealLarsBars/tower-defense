@@ -120,10 +120,12 @@
       desc: 'Selling refunds +10% more per rank.', apply: function (m, r) { m.sellRefund += 0.1 * r; } },
     { id: 'interest', branch: 'hustle', name: 'Savings', max: 3, cost: [100, 180, 280], req: ['prizeMoney', 2],
       desc: 'Earn 2% of banked coins after each wave per rank.', apply: function (m, r) { m.interestRate += 0.02 * r; } },
-    { id: 'reroll', branch: 'hustle', name: 'Second Look', max: 2, cost: [120, 220], req: ['resale', 1],
-      desc: '+1 reroll of the between-wave upgrade picks per rank.', apply: function (m, r) { m.rerolls += r; } },
-    { id: 'extraPick', branch: 'hustle', name: 'Wide Menu', max: 1, cost: [400], req: ['interest', 2],
-      desc: 'Choose from 4 upgrades between waves instead of 3.', apply: function (m) { m.upgradeChoices += 1; } },
+    // (ids kept so old saves keep their ranks; these two used to point at a
+    // between-wave pick screen that never existed, so they did nothing)
+    { id: 'reroll', branch: 'hustle', name: 'Bulk Order', max: 2, cost: [120, 220], req: ['resale', 1],
+      desc: 'Towers and upgrades cost 4% less per rank.', apply: function (m, r) { m.costMult *= 1 - 0.04 * r; } },
+    { id: 'extraPick', branch: 'hustle', name: 'Sponsor Deal', max: 1, cost: [400], req: ['interest', 2],
+      desc: 'Wave clear bonuses pay 50% more.', apply: function (m) { m.waveBonusMult += 0.5; } },
 
     // Grit: survive longer
     { id: 'longReach', branch: 'grit', name: 'Long Reach', max: 3, cost: [40, 80, 140],
@@ -412,7 +414,7 @@
       dmgMult: 1, kbMult: 1, startupMult: 1, cooldownMult: 1, rangeMult: 1,
       critChance: 0, critMult: 1.6, staleDecayMult: 1, highPercentKbBonus: 0,
       startCoins: 0, koCoinMult: 1, sellRefund: 0, interestRate: 0, rerolls: 0, upgradeChoices: 0,
-      costMult: 1, shieldDmgMult: 1, enemySpeedMult: 1, bonusStocks: 0, stockOnBossKO: 0, lastStandKb: 0
+      costMult: 1, waveBonusMult: 1, shieldDmgMult: 1, enemySpeedMult: 1, bonusStocks: 0, stockOnBossKO: 0, lastStandKb: 0
     };
   }
 

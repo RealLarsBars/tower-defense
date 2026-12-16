@@ -11,7 +11,7 @@ opening `dev/progress-demo.html`.
   towers, arenas and mutators. The Collection tab shows the full "rank road".
 - **Gears.** The perk currency. Spend them in a three-branch tree:
   **Power** (knockback, startup, damage, crits, anti-stale), **Hustle**
-  (starting coins, KO coins, interest, resale, rerolls, a 4th upgrade pick) and
+  (starting coins, KO coins, interest, resale, cheaper towers, bigger wave bonuses) and
   **Grit** (range, slower enemies, shield damage, extra stocks, second wind,
   last stand). 18 perks, about 6,400 gears to max. Respec is free.
 - **Stars.** Per arena and difficulty: 1 star for a win, 2 for losing few

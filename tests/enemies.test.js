@@ -136,11 +136,12 @@ test('counterWave swaps in counters but keeps bosses', () => {
   assert(c.groups.some((g) => KD.WAVES.COUNTERS.zapper.includes(g.type)));
 });
 
-test('campaign has 20 waves with bosses on 5/10/15/20 and minis on 3/8/13/18', () => {
+test('campaign has 20 waves with bosses on 5/10/15/20 and minis on 4/8/13/18', () => {
   const c = KD.WAVES.campaign;
   assert.strictEqual(c.length, 20);
   for (const n of [5, 10, 15, 20]) assert(c[n - 1].boss, `wave ${n} boss`);
-  for (const n of [3, 8, 13, 18]) assert(c[n - 1].mini, `wave ${n} mini`);
+  // act 1's mini-boss sits on wave 4 so new players get a softer wave 3
+  for (const n of [4, 8, 13, 18]) assert(c[n - 1].mini, `wave ${n} mini`);
 });
 
 test('generated waves keep growing and get bosses every 5', () => {
@@ -231,7 +232,7 @@ test('mender heals, anchor adds weight, conductor hastes', () => {
   const b = w.spawn('blob', { pathDist: 110 });
   b.percent = 50;
   for (let i = 0; i < 90; i++) { w.frame++; KD.EnemyAI.update(m, w); KD.EnemyAI.update(b, w); }
-  assert(b.percent <= 38, 'healed ' + b.percent);
+  assert(b.percent <= 42, 'healed ' + b.percent);
   const an = w.spawn('anchor', { pathDist: 120 });
   w.frame++; KD.EnemyAI.update(an, w); KD.EnemyAI.update(b, w);
   assert.strictEqual(b.weight, KD.ENEMIES.blob.weight + 40);
