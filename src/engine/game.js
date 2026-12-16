@@ -69,7 +69,7 @@
     return {
       raw: cfg,
       stocks: num(cfg.stocks, 4),
-      startCoins: 150 + num(cfg.startCoins, 0) + num(cfg.startCoinsBonus, 0),
+      startCoins: 200 + num(cfg.startCoins, 0) + num(cfg.startCoinsBonus, 0),
       towers: Array.isArray(cfg.towers) && cfg.towers.length ? cfg.towers : Object.keys(KD.TOWERS),
       enemy: {
         weightMult: num(e.weightMult, 1), speedMult: num(e.speedMult, 1), countMult: num(e.countMult, 1),
@@ -80,9 +80,9 @@
         cooldownMult: num(m.cooldownMult, 1), rangeMult: num(m.rangeMult, 1),
         critChance: num(m.critChance, 0), critMult: num(m.critMult, 1.6),
         staleDecayMult: num(m.staleDecayMult, 1), highPercentKbBonus: num(m.highPercentKbBonus, 0),
-        koCoinMult: num(m.koCoinMult, 1), sellRefund: 0.7 + num(m.sellRefund, 0),
+        koCoinMult: 1.35 * num(m.koCoinMult, 1), // base KO pay is 1.35x the enemy's listed coins sellRefund: 0.7 + num(m.sellRefund, 0),
         interestRate: num(m.interestRate, 0), rerolls: num(m.rerolls, 0),
-        upgradeChoices: 3 + num(m.upgradeChoices, 0), costMult: num(m.costMult, 1),
+        upgradeChoices: 3 + num(m.upgradeChoices, 0), costMult: num(m.costMult, 1), waveBonusMult: num(m.waveBonusMult, 1),
         shieldDmgMult: num(m.shieldDmgMult, 1), stockOnBossKO: num(m.stockOnBossKO, 0),
         lastStandKb: num(m.lastStandKb, 0),
       },
@@ -146,6 +146,9 @@
       ? Progress.getRunConfig(arenaDef.id, difficultyId, mutatorIds)
       : defaultRunConfig(arenaDef.id, difficultyId, mutatorIds);
     const cfg = normalize(rawCfg || defaultRunConfig(arenaDef.id, difficultyId, mutatorIds));
+    // later story worlds start richer: every stage starts from an empty field
+    if (opts.story) cfg.startCoins += num(opts.story.startCoinsBonus, 0);
+    if (opts.story) cfg.enemy.weightMult *= num(opts.story.enemyWeightMult, 1);
     if (opts.story && Array.isArray(opts.story.unlockedTowers) && opts.story.unlockedTowers.length) {
       cfg.towers = opts.story.unlockedTowers.filter((id) => KD.TOWERS[id]);
     }
@@ -164,7 +167,7 @@
     arena.holes = arena.holes || []; // dynamic rect holes {rect, open} (trapdoors, thin ice)
     arena.pathDirAt = (e) => { const s = pathSeg(G.path, typeof e === 'number' ? e : e.pathDist); return { x: s.dx, y: s.dy }; };
     arena.isPit = (x, y) => !onGround(x, y);
-    arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120) }); };
+    arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120), born: G.frame }); };
     arena.movers.forEach((m) => { m.rect[0] = m.from[0]; m.rect[1] = m.from[1]; m.dx = 0; m.dy = 0; });
 
     G = {
@@ -469,6 +472,13 @@
     G.stocks -= lost; G.stocksLost += lost;
     G.ctx.shake(10);
     fx('leak', e.x, e.y);
+    // Rally: the first stock lost in a wave pays out, so one leak doesn't snowball into a lost run
+    if (G.stocks > 0 && G.rallyWave !== G.wave) {
+      G.rallyWave = G.wave;
+      const rally = 30 + 8 * G.wave;
+      G.coins += rally;
+      floatText('RALLY +' + rally, KD.W / 2, 110, '#ffd166', 1.3);
+    }
     KD.emit('leak', { enemy: e, lost });
     if (G.stocks <= 0) endRun(false);
   }
@@ -634,7 +644,7 @@
 
   function inRange(t, range) {
     return G.enemies.filter((e) => !e.dead && !e.falling && e.invuln <= 0 &&
-      !(e.airborne && t.def.ground && t.def.hitType !== 'projectile') &&
+      !(e.airborne && t.def.ground && t.def.hitType !== 'projectile' && !t.def.antiAir) &&
       dist(t.x, t.y, e.x, e.y) <= range + e.radius);
   }
 
@@ -713,7 +723,16 @@
   }
 
   // ---------- waves ----------
+  // Call the next wave while the current one is still on the field, once
+  // every enemy of it has spawned. Pays the wave bonus now plus a rush bonus.
+  Game.canCallEarly = () => !!G && !G.over && G.phase === 'wave' && !G.schedule.length && G.wave + 1 < G.waves.length;
+  Game.earlyBonus = () => (G ? 15 + 4 * G.wave : 0);
   Game.startWave = function () {
+    if (Game.canCallEarly()) {
+      const rush = Game.earlyBonus();
+      endWave(rush);
+      G.autoTimer = 0;
+    }
     if (!G || G.phase !== 'build' || G.over) return false;
     const w = G.waves[G.wave];
     if (!w) return false;
@@ -732,16 +751,17 @@
     return true;
   };
 
-  function endWave() {
+  function endWave(rush) {
+    rush = rush || 0;
     G.phase = 'build';
     G.waveMods = [];
     const w = G.wave;
     G.wave++;
-    const bonus = 20 + 5 * w;
+    const bonus = Math.round((35 + 8 * w) * G.mods.waveBonusMult);
     const interest = Math.floor(G.coins * G.mods.interestRate);
-    G.coins += bonus + interest;
-    floatText('Wave clear +' + (bonus + interest), KD.W / 2, 80, '#90f1ef', 1.4);
-    KD.emit('waveEnd', { wave: w + 1, total: G.waves.length, bonus, interest });
+    G.coins += bonus + interest + rush;
+    floatText((rush ? 'Rush! +' : 'Wave clear +') + (bonus + interest + rush), KD.W / 2, 80, rush ? '#ffd166' : '#90f1ef', 1.4);
+    KD.emit('waveEnd', { wave: w + 1, total: G.waves.length, bonus, interest, rush });
     if (G.wave >= G.waves.length) { endRun(true); return; }
     if (window.Progress && Progress.saveRunState) {
       try { Progress.saveRunState(Game.snapshot()); } catch (err) { console.error(err); }

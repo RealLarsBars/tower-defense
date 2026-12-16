@@ -230,7 +230,7 @@
     const G = Game.state();
     if (!G || G.over) return;
     const sel = G.selected;
-    const key = [G.coins, G.stocks, G.wave, G.phase, G.speed, G.placing, sel && sel.id, sel && sel.level, sel && sel.targeting, sel && sel.def && sel.def.name, sel && JSON.stringify(sel.data)].join('|');
+    const key = [G.coins, G.stocks, G.wave, G.phase, Game.canCallEarly(), G.speed, G.placing, sel && sel.id, sel && sel.level, sel && sel.targeting, sel && sel.def && sel.def.name, sel && JSON.stringify(sel.data)].join('|');
     if (!force && key === lastSideKey) return;
     lastSideKey = key;
     const w = G.waves[G.wave];
@@ -240,7 +240,9 @@
       '<div class="kd-wave">Wave ' + Math.min(G.wave + 1, G.waves.length) + ' / ' + G.waves.length + (w && w.name && !/^Wave \d+$/.test(w.name) ? ' &middot; ' + esc(w.name) : '') + '</div>' +
       (w && w.modifiers && w.modifiers.length ? '<div class="kd-mods">' + w.modifiers.map((m) => '<span>' + esc((KD.WAVE_MODS && KD.WAVE_MODS[m] && KD.WAVE_MODS[m].name) || m) + '</span>').join('') + '</div>' : '') +
       '<div class="kd-row kd-ctrl">' +
-      '<button class="kd-btn kd-go" data-act="wave" ' + (G.phase !== 'build' ? 'disabled' : '') + '>' + (G.phase === 'build' ? 'Start wave (N)' : 'Fighting...') + '</button>' +
+      (Game.canCallEarly()
+        ? '<button class="kd-btn kd-go kd-rush" data-act="wave" title="Send the next wave now for bonus coins">Rush next +' + Game.earlyBonus() + ' (N)</button>'
+        : '<button class="kd-btn kd-go" data-act="wave" ' + (G.phase !== 'build' ? 'disabled' : '') + '>' + (G.phase === 'build' ? 'Start wave (N)' : 'Fighting...') + '</button>') +
       '<button class="kd-btn kd-small" data-act="speed">' + G.speed + 'x</button>' +
       '<button class="kd-btn kd-small" data-act="pause">II</button></div></div>';
     html += '<div class="kd-build">' + towers.map((id, i) => {

@@ -473,8 +473,10 @@
   }
 
   // ------------------------------------------------------- tower debuffs
-  // scorch (fire): 35% slower windup/recovery. chill (ice): 50% slower.
-  // weak (poison): 25% less damage. hex (dark): 35% less knockback.
+  // scorch (fire): 25% slower windup/recovery. chill (ice): 30% slower.
+  // weak (poison): 20% less damage. hex (dark): 25% less knockback.
+  // (Toned down in the balance pass: in a crowded wave these stacked up into
+  // towers that were debuffed all the time.)
   // Shock zaps stun outright. A tower attuned to the element is immune.
   const DEBUFF_EL = { scorch: 'fire', chill: 'ice', weak: 'poison', hex: 'dark', zap: 'shock' };
   const DEBUFF_NAME = { scorch: 'SCORCHED', chill: 'CHILLED', weak: 'WEAKENED', hex: 'HEXED', zap: 'ZAPPED' };
@@ -499,8 +501,8 @@
     for (const t of ctx.towers || []) {
       const x = tex(t);
       let slow = 0;
-      if (x.scorch > f) slow += 0.35;
-      if (x.chill > f) slow += 0.5;
+      if (x.scorch > f) slow += 0.25;
+      if (x.chill > f) slow += 0.3;
       // slow the windup/recovery timers (the engine counts them down by 1)
       if (slow && (t.state === 'startup' || t.state === 'cooldown') && t.timer > 0) t.timer += Math.min(0.6, slow / (1 + slow));
     }
@@ -526,11 +528,11 @@
   // ------------------------------------------------------ enemy attacks
   // Each element has a signature attack. def.elemAttack === false turns it off.
   const SIG = {
-    fire:   { every: 150, desc: 'Drops embers on the path. Towers next to embers are Scorched (35% slower).' },
-    ice:    { every: 1,   desc: 'Frost aura: towers it walks past are Chilled (50% slower).' },
-    shock:  { every: 220, desc: 'Zaps the nearest tower, stunning it for half a second.' },
-    dark:   { every: 280, desc: 'Fires a hex bolt: the tower hits 35% softer for 4 seconds.' },
-    poison: { every: 0,   desc: 'Bursts into a spore cloud when KO\'d. Towers in it are Weakened (25% less damage).' },
+    fire:   { every: 180, desc: 'Drops embers on the path. Towers next to embers are Scorched (25% slower).' },
+    ice:    { every: 1,   desc: 'Frost aura: towers it walks past are Chilled (30% slower).' },
+    shock:  { every: 300, desc: 'Zaps the nearest tower, stunning it for half a second.' },
+    dark:   { every: 360, desc: 'Fires a hex bolt: the tower hits 25% softer for 3 seconds.' },
+    poison: { every: 0,   desc: 'Bursts into a spore cloud when KO\'d. Towers in it are Weakened (20% less damage).' },
   };
   function sigEvery(e, base) {
     let k = 1;
@@ -558,7 +560,7 @@
       if (list.length) {
         const t = list[Math.floor((ctx.rng ? ctx.rng() : Math.random()) * list.length)];
         bolt(e.x, e.y, t.x, t.y, ELEMENTS.dark.color);
-        towerDebuff(t, 'hex', 240, ctx);
+        towerDebuff(t, 'hex', 180, ctx);
       }
     } else if (el === 'poison' && boss && f % sigEvery(e, 320) === 0) {
       addField('spores', e.x, e.y, 50, 300);
@@ -616,8 +618,8 @@
     const te = h.element !== undefined ? (h.element ? { el: h.element, tier: h.elementTier || 1 } : null) : towerElement(t);
     // tower debuffs from enemy attacks
     if (t && t._ex) {
-      if (t._ex.weak > st.frame) h.damage = (h.damage || 0) * 0.75;
-      if (t._ex.hex > st.frame) { h.kbGrowth = (h.kbGrowth || 0) * 0.65; h.baseKb = (h.baseKb || 0) * 0.65; }
+      if (t._ex.weak > st.frame) h.damage = (h.damage || 0) * 0.8;
+      if (t._ex.hex > st.frame) { h.kbGrowth = (h.kbGrowth || 0) * 0.75; h.baseKb = (h.baseKb || 0) * 0.75; }
     }
     let kbMul = 1;
     if (te) {

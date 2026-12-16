@@ -69,11 +69,11 @@ most. Each element has an attack on towers (`def.elemAttack: false` turns it off
 
 | Element | Attack | Tower debuff |
 |---|---|---|
-| Fire | drops embers on the path | Scorched: windup/recovery 35% slower |
-| Ice | frost aura | Chilled: 50% slower |
+| Fire | drops embers on the path | Scorched: windup/recovery 25% slower |
+| Ice | frost aura | Chilled: 30% slower |
 | Shock | zaps the nearest tower | stunned 0.5 s |
-| Dark | hex bolt | Hexed: 35% less knockback |
-| Poison | spore cloud on KO (bosses: every 5 s) | Weakened: 25% less damage |
+| Dark | hex bolt | Hexed: 25% less knockback |
+| Poison | spore cloud on KO (bosses: every 5 s) | Weakened: 20% less damage |
 
 A tower attuned to the same element is immune to that debuff.
 

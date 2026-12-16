@@ -68,7 +68,7 @@
     flat: {
       id: 'flat',
       name: 'Skyline Plaza',
-      plats: [[110, 70, 740, 460]],
+      plats: [[110, 100, 740, 360]], // edges close enough to the path that launches pay off
       pits: [],
       movers: [],
       path: [[110, 150], [350, 150], [350, 400], [620, 400], [620, 180], [850, 180]],

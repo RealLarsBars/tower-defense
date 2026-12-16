@@ -20,9 +20,9 @@ Test: `node tests/stages.test.js`.
 | 3 | Tidewheel (`tidewheel`) | **Turntable**: towers placed on the wheel ride around it (the path wraps around the wheel), sliding enemies get flung along the spin. **Tide Pools** flood and drain; wet enemies are slower. | Spinner on the wheel: **Spin Cycle**, +35% knockback. Gales on the wheel sweep their cone around. Zapper on a wet enemy: **Conducted**, arcs to up to 6 wet enemies. |
 | 4 | Glasshouse Gardens (`glasshouse`) | **Bounce Bulbs** kick anything launched into them toward the nearest edge. **Puffballs** burst into spore clouds (floaty: +35% knockback, slower). Vines and falling glass from the story modifiers. | A Gale cone bursts puffballs and pushes the spore cloud where you aim it. |
 | 5 | Stormspire (`stormspire`) | **Lightning Rods** charge up and strike (+18% to nearby enemies). Launch an enemy into a charged rod to set it off early (**Grounded!**). **Wind Lanes** blow launched enemies sideways into the gaps. Random lightning strikes (telegraphed) are drawn to rods. | Zappers near a rod get **Supercharged** for 5s: harder hits that arc to 3 enemies. A Gale in a wind lane aimed with the wind makes a **Jet Stream** (double push). |
-| 6 | Frostline Docks (`frostline`) | **Ice**: everything slides farther. **Thin Ice** tiles on the path crack under heavy landings and big hits; the third crack opens a hole for 5s, then it refreezes. **Swinging Cargo**: a crane crate sweeps across all three lanes. | Spiker (spikes count double), Slugger, Trapper and the crate itself crack the ice. Heavies standing on it crack it too. |
+| 6 | Frostline Docks (`frostline`) | **Ice**: everything slides farther. **Thin Ice** tiles on the path crack under heavy landings and big hits; the third crack opens a hole for 5s, then it refreezes. **Swinging Cargo**: a crane crate sweeps across all three lanes and stuns towers under its arc for 1.25s. | Spiker (spikes count double), Slugger, Trapper and the crate itself crack the ice. Heavies standing on it crack it too. |
 | 7 | The Underdraft (`underdraft`) | **Low gravity**: launches float farther. **Downdraft vortices** in the void pull launched and recovering enemies under. Drifting wreckage you can build on. | A Gale blowing into a vortex **spins it up** (50% bigger pull). Recovering Floaters get **dragged under**. |
-| 8 | The Anchor (`anchor`) | **The Final Bell**: launch an enemy into it, BONG, every enemy on stage takes 10% and is stunned (6s cooldown). **The Great Anchor** swings across the lower lanes. **Anchor Sway** tilts the deck (camera rolls, launches drift downhill). With `anchor_sway`, one blast line moves in each wave (drawn as a dashed line). | Everything that launches can ring the bell. |
+| 8 | The Anchor (`anchor`) | **The Final Bell**: launch an enemy into it, BONG, every enemy on stage takes 10% and is stunned (6s cooldown). **The Great Anchor** swings across the lower lanes (and stuns towers under its arc). **Anchor Sway** tilts the deck (camera rolls, launches drift downhill). With `anchor_sway`, one blast line moves in each wave (drawn as a dashed line). | Everything that launches can ring the bell. |
 
 **Called Shot** (any world): a Grabber set to throw toward the edge aims its
 throw at the nearest stage target in reach (buoy, bulb, plate, rod, bell,
@@ -61,3 +61,20 @@ See `ENGINE.md` (Stage). Per-enemy stage state is `e._st`
 (`wet`, `spores`, `tag`, cooldowns). Tower state used: `t.type`, `t.aim` or
 `t.data.aim` (Gale), `t.data.stats.coneDeg`, `t.data.throwDir` (Grabber).
 Stage elements hit through `ctx.hit` with `source: 'stage'` or `'crate'`.
+
+## Stage shifts
+
+Every stage changes as the level goes on. Each world has two shifts (`KD.Stage.SHIFTS`), landing at about 40% and 75% of the stage's waves. During the build phase before a shift, a banner names it and any spots it will use are marked with dashed rings; when the wave starts, the shift applies with a STAGE SHIFT banner. Upcoming shifts are listed as chips in the side panel.
+
+| World | First shift | Second shift |
+|---|---|---|
+| 1 Plaza | High Tide: a second tide sweeps the top lanes | Spring Tide: tides twice as often |
+| 2 Sieve | Rust Through: grates drop enemies at 75% | The Floor Gives: a new grate opens in the path |
+| 3 Tidewheel | Wheel Reverses: the turntable spins back, 1.5x faster | Spring Flood: tide pools flood more often |
+| 4 Glasshouse | Bloom: two bounce bulbs sprout beside the path | Spore Season: puffballs regrow in 4s |
+| 5 Stormspire | Storm Front: lightning starts (Supercell, 2x strikes, if it already had lightning) | Crosswind: wind lanes flip |
+| 6 Frostline | Crane Overdrive: the crane swings 40% faster | Cold Snap: everything slides farther |
+| 7 Underdraft | Drift: vortices drift to new spots near the bridges | Deep Pull: vortices widen |
+| 8 Anchor | Chain Groans: the anchor swings wider | Overtone: the Bell recharges in 3s |
+
+Free play arenas without a world open a **Sinkhole** beside the path every 5 waves. A tower standing where something new appears is evacuated with a full refund. New elements pop in (stretch, overshoot, settle); the stage renderer builds meshes for elements added mid-run on first sight.

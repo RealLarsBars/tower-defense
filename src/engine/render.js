@@ -347,7 +347,8 @@
       if (!p) return;
       m.position.copy(R.toWorld(p.x, p.y, 0.09));
       const left = p.until - G.frame;
-      m.scale.setScalar(p.r * S * Math.min(1, left / 20 + 0.05));
+      const age = p.born !== undefined ? Math.min(1, (G.frame - p.born) / 24) : 1; // opens with a little overshoot
+      m.scale.setScalar(p.r * S * Math.min(1, left / 20 + 0.05) * Math.max(0.01, KD.Anim.ease.outBack(age)));
     });
   }
 
@@ -453,9 +454,77 @@
     if (p < 150) return '#ff4d4d';
     return '#c1121f';
   }
-  function drawOverlay(G) {
+  // ---------- launch preview ----------
+  // While placing a tower (or with one selected), arrows on the path in its
+  // range show where its hits send enemies. Green: the edge is close, a hit
+  // there can KO. Yellow: it needs more %. Faint: a hit there just shoves.
+  const LP = { key: '', arrows: [] };
+  function launchKind(G, ui) {
+    let at = null, kind = null, range = 0;
+    if (G.placing && ui.mouse) {
+      const st = KD.towers && KD.towers.applyUpgrades ? KD.towers.applyUpgrades(G.placing, [0, 0]) : null;
+      at = ui.mouse; kind = st && st.launch; range = KD.TOWERS[G.placing].range * (G.mods.rangeMult || 1);
+      if (G.placing === 'grabber') kind = 'toward_edge';
+    } else if (G.selected) {
+      const t = G.selected, st = t.data && t.data.stats;
+      at = t; kind = st && st.launch; range = KD.Game.towerStat(t, 'range');
+      if (t.type === 'grabber') kind = (t.data && t.data.throwDir) || (st && st.throwDir) || 'toward_edge';
+      if (t.type === 'trapper') kind = null; // traps launch from where they sit
+    }
+    if (!at || !kind || kind === 'none' || kind === 'pull') return null;
+    return { at, kind, range };
+  }
+  function edgeDist(ctx, x, y, a, max) {
+    const cx = Math.cos(a), cy = Math.sin(a);
+    for (let r = 6; r <= max; r += 6) if (!ctx.onGround(x + cx * r, y + cy * r)) return r;
+    return Infinity;
+  }
+  function buildArrows(G, lk) {
+    const ctx = G.ctx, out = [], len = ctx.pathLength;
+    for (let d = 10; d < len; d += 22) {
+      const p = ctx.pointAt(d);
+      if (Math.hypot(p.x - lk.at.x, p.y - lk.at.y) > lk.range) continue;
+      let a;
+      if (lk.kind === 'toward_edge') a = ctx.nearestEdgeAngle(p.x, p.y);
+      else if (lk.kind === 'path_back') { const dir = ctx.pathDirAt(d); a = Math.atan2(-dir.y, -dir.x); }
+      else a = Math.atan2(p.y - lk.at.y, p.x - lk.at.x); // away, down (bounces away on the ground)
+      const ed = edgeDist(ctx, p.x, p.y, a, 300);
+      out.push({ x: p.x, y: p.y, a, tier: ed <= 130 ? 2 : ed <= 260 ? 1 : 0 });
+    }
+    return out;
+  }
+  function drawLaunchPreview(g, G, ui) {
+    const lk = launchKind(G, ui);
+    if (!lk) { LP.key = ''; return; }
+    const key = [lk.kind, Math.round(lk.at.x / 4), Math.round(lk.at.y / 4), Math.round(lk.range), G.arena.movers.length ? G.frame >> 3 : 0].join('|');
+    if (key !== LP.key) { LP.key = key; LP.arrows = buildArrows(G, lk); }
+    const cols = ['rgba(255,255,255,0.35)', '#ffd166', '#7cff8a'];
+    const pulse = 0.5 + 0.5 * Math.sin(G.frame / 9);
+    g.save();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const ar of LP.arrows) {
+      const L = ar.tier === 2 ? 26 + 4 * pulse : ar.tier === 1 ? 22 : 16;
+      const s0 = project(ar.x, ar.y, 0.3);
+      const s1 = project(ar.x + Math.cos(ar.a) * L, ar.y + Math.sin(ar.a) * L, 0.3);
+      const ang = Math.atan2(s1.y - s0.y, s1.x - s0.x);
+      g.strokeStyle = 'rgba(10,12,30,0.75)'; g.lineWidth = 6;
+      g.beginPath(); g.moveTo(s0.x, s0.y); g.lineTo(s1.x, s1.y); g.stroke();
+      g.strokeStyle = cols[ar.tier]; g.fillStyle = cols[ar.tier]; g.lineWidth = ar.tier ? 3 : 2;
+      g.beginPath(); g.moveTo(s0.x, s0.y); g.lineTo(s1.x, s1.y); g.stroke();
+      const h = ar.tier ? 8 : 6;
+      g.beginPath();
+      g.moveTo(s1.x + Math.cos(ang) * 3, s1.y + Math.sin(ang) * 3);
+      g.lineTo(s1.x - Math.cos(ang - 0.55) * h, s1.y - Math.sin(ang - 0.55) * h);
+      g.lineTo(s1.x - Math.cos(ang + 0.55) * h, s1.y - Math.sin(ang + 0.55) * h);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+  }
+
+  function drawOverlay(G, ui) {
     const g = octx;
     g.clearRect(0, 0, KD.W, KD.H);
+    try { drawLaunchPreview(g, G, ui || {}); } catch (err) { /* preview is cosmetic */ }
     // particles: comic sparks and speed lines
     for (const p of G.particles) {
       const s = project(p.x, p.y, p.h || 1);
@@ -616,6 +685,6 @@
     if (KD.StageRender && KD.StageRender.camera) { try { KD.StageRender.camera(G, camera); } catch (err) { /* cosmetic */ } }
     if (G.shake) { camera.position.x += (Math.random() - 0.5) * G.shake * 0.3; camera.position.z += (Math.random() - 0.5) * G.shake * 0.3; }
     renderer.render(scene, camera);
-    drawOverlay(G);
+    drawOverlay(G, ui || {});
   };
 })();

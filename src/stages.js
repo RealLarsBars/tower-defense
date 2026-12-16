@@ -135,7 +135,7 @@
         { type: 'thinice', hole: 1 },
         { type: 'thinice', hole: 2 },
         { type: 'swinger', look: 'crate', pivot: [-170, 305], len: 640, amp: 0.34, period: 300, r: 26,
-          damage: 9, baseKb: 34, kbGrowth: 70 },
+          damage: 5, baseKb: 16, kbGrowth: 38 },
       ],
       freePlayMods: ['ice'],
     },
@@ -165,7 +165,7 @@
       elements: [
         { type: 'bell', x: 480, y: 250, r: 30, cool: 360 },
         { type: 'swinger', look: 'anchor', pivot: [-200, 390], len: 610, amp: 0.36, period: 420, r: 30,
-          damage: 10, baseKb: 40, kbGrowth: 65 },
+          damage: 6, baseKb: 20, kbGrowth: 40 },
         { type: 'tilt', period: 1320, amount: 0.05 },
       ],
       freePlayMods: ['low_gravity', 'anchor_sway'],
@@ -185,8 +185,8 @@
     rod: ['Lightning Rod', 'Charges up and strikes: +18% to nearby enemies and Zappers nearby get supercharged. Launch an enemy into a charged rod to set it off early.'],
     windlane: ['Wind Lane', 'Blows launched enemies sideways into the gaps. A Gale aimed with the wind doubles it.'],
     thinice: ['Thin Ice', 'Cracks under heavy landings, Spiker hits and big Slugger hits. Third crack opens a hole on the path.'],
-    swinger: ['Swinging Cargo', 'Sweeps across the lanes and smacks every enemy it passes.'],
-    anchor: ['The Great Anchor', 'Swings across the lower lanes and clangs every enemy it passes toward the edge.'],
+    swinger: ['Swinging Cargo', 'Sweeps across the lanes and smacks every enemy it passes. Towers under its arc get stunned too.'],
+    anchor: ['The Great Anchor', 'Swings across the lower lanes and clangs every enemy it passes toward the edge. Towers under its arc get stunned too.'],
     vortex: ['Downdraft', 'Pulls launched and recovering enemies into the void. A Gale blowing into it spins it up.'],
     bell: ['The Final Bell', 'Launch an enemy into it: BONG. Every enemy on stage takes 10% and is stunned.'],
     grabber: ['Called Shot', 'Grabbers set to throw toward the edge aim at the nearest stage target instead (buoys, bulbs, plates, rods, the bell, vortices) while the enemy is under 90%.'],
@@ -462,7 +462,7 @@
     init(el) { el.grown = 1; el.regrow = 0; },
     burst(el, ctx, why) {
       if (el.grown < 1) return;
-      el.grown = 0; el.regrow = 600;
+      el.grown = 0; el.regrow = ST.puffRegrow || 600;
       ST.clouds.push({ x: el.x, y: el.y, r: 26, max: 78, life: 330, vx: 0, vy: 0 });
       ctx.fx('stageSpores', el.x, el.y, { color: '#d6a2e8' });
       say(ctx, why || 'POOF!', el.x, el.y - 24, '#d6a2e8');
@@ -557,12 +557,12 @@
   EL.thinice = {
     init(el, ctx) { el.h = ctx.arena.holes[el.hole]; el.cracks = 0; el.timer = 0; el.heavy = 0; },
     crack(el, ctx, n, x, y) {
-      if (el.timer > 0) return;
+      if (el.timer > 0 || el.solid > 0) return;
       el.cracks = Math.min(3, el.cracks + n);
       el.shake = 12;
       ctx.fx('stageCrack', x, y, { color: '#e0f7ff' });
       if (el.cracks >= 3) {
-        el.h.open = true; el.timer = 300;
+        el.h.open = true; el.timer = 180; // was 300: three open holes on the lanes were eating whole waves
         const r = el.h.rect;
         say(ctx, 'ICE BREAK!', r[0] + r[2] / 2, r[1] - 8, '#e0f7ff');
         ctx.shake(5);
@@ -570,6 +570,7 @@
     },
     update(el, ctx) {
       if (el.shake > 0) el.shake--;
+      if (el.solid > 0) el.solid--;
       const r = el.h.rect;
       if (el.timer > 0) {
         el.timer--;
@@ -577,7 +578,8 @@
           if (!live(e) || e.airborne) continue;
           if (rectHas(r, e.x, e.y)) { tag(e, 'THIN ICE'); ctx.fall(e, 'fall'); ctx.fx('stageSplash', e.x, e.y, { color: '#e0f7ff' }); }
         }
-        if (el.timer === 0) { el.h.open = false; el.cracks = 0; say(ctx, 'refrozen', r[0] + r[2] / 2, r[1] - 8, '#9bd'); }
+        // freshly refrozen ice holds for a few seconds before it can crack again
+        if (el.timer === 0) { el.h.open = false; el.cracks = 0; el.solid = 300; say(ctx, 'refrozen', r[0] + r[2] / 2, r[1] - 8, '#9bd'); }
         return;
       }
       let heavyOn = false;
@@ -615,13 +617,21 @@
       for (const e of ctx.enemies) {
         if (!live(e)) continue;
         if (hyp(e.x - p.x, e.y - p.y) > el.r + e.radius) continue;
-        if (!ready(e, 'swing' + el.i, 45)) continue;
+        if (!ready(e, 'swing' + el.i, 90)) continue;
         const res = ctx.hit(e, { damage: el.damage, baseKb: el.baseKb, kbGrowth: el.kbGrowth, angle: ang, source: 'crate', noStale: true, ranged: true });
         if (res) {
           tag(e, el.look === 'anchor' ? 'ANCHOR' : 'CARGO');
           say(ctx, el.look === 'anchor' ? 'CLANG!' : 'WHAM!', e.x, e.y - 26, '#ffd166');
           ctx.shake(3);
         }
+      }
+      // it doesn't care whose side you're on: towers under the arc get bonked
+      for (const t of towersNear(ctx, p.x, p.y, el.r + 12)) {
+        t._swingCd = t._swingCd || {};
+        if ((t._swingCd[el.i] || -1e9) > ST.frame - 240) continue;
+        t._swingCd[el.i] = ST.frame;
+        ctx.stunTower(t, 75);
+        say(ctx, 'BONK! STUNNED', t.x, t.y - 28, '#ff9f9f');
       }
     },
   };
@@ -640,7 +650,7 @@
         if (!air) continue;
         const dx = el.x - e.x, dy = el.y - e.y, d = hyp(dx, dy);
         if (d > el.cur || d < 1) continue;
-        const pull = (0.22 + 0.18 * el.boost) * (1 - d / el.cur) + 0.04;
+        const pull = (0.17 + 0.18 * el.boost) * (1 - d / el.cur) + 0.03;
         if (e.recovering) {
           // recovering enemies get dragged off their way back
           e.recovering = false; e.vx = (dx / d) * 2; e.vy = (dy / d) * 2;
@@ -677,7 +687,7 @@
         say(ctx, 'BONG!', el.x, el.y - 44, '#ffd166');
         for (const o of ctx.enemies) {
           if (!live(o)) continue;
-          zapHit(ctx, o, 10, 30);
+          zapHit(ctx, o, 7, 30);
           tag(o, 'BELL');
         }
       }
@@ -699,8 +709,9 @@
   // ---------------------------------------------------------------- modifiers
   function setupMods(ctx, G) {
     const A = ctx.arena, M = ST.mods;
-    if (M.has('ice')) { A.friction = 0.958; A.airFriction = 0.93; }
-    if (M.has('low_gravity')) { A.airFriction = 0.94; A.hitstunMult = 1.3; }
+    // (balance pass: these two made worlds 6-8 the easiest in the game, so they are a bit milder)
+    if (M.has('ice')) { A.friction = 0.952; A.airFriction = 0.928; }
+    if (M.has('low_gravity')) { A.airFriction = 0.934; A.hitstunMult = 1.2; }
     if (M.has('wind_right')) A.wind = 0.035;
     if (M.has('wind_shifting')) A.wind = 0.03;
     if (M.has('fast_platform')) A.movers.forEach((m) => { m.period = Math.round(m.period / 2); });
@@ -744,7 +755,7 @@
     });
 
     // Lightning: random strikes; nearby rods draw them in.
-    if (M.has('lightning') && G.phase === 'wave' && f % 300 === 150) {
+    if (M.has('lightning') && G.phase === 'wave' && f % (ST.stormFast ? 150 : 300) === (ST.stormFast ? 75 : 150)) {
       let x, y;
       if (ctx.towers.length && ctx.rng() < 0.4) { const t = ctx.towers[Math.floor(ctx.rng() * ctx.towers.length)]; x = t.x; y = t.y; }
       else { const p = ctx.pointAt(ctx.rng() * ctx.pathLength); x = p.x; y = p.y; }
@@ -794,6 +805,7 @@
       });
     }
     setupMods(ctx, G0);
+    setupShifts(ctx, G0, story);
   };
 
   Stage.update = function (ctx) {
@@ -804,6 +816,7 @@
     for (const el of ST.els) { const h = EL[el.type]; if (h && h.update) h.update(el, ctx, G0); }
     if (ST.clouds.length) updateClouds(ctx);
     updateMods(ctx, G0);
+    updateShifts(ctx, G0);
     for (const t of ctx.towers) if (t._super > 0) t._super--;
     ST.bolts = ST.bolts.filter((b) => --b.life > 0);
     ST.rings = ST.rings.filter((r) => { r.r += 14; return --r.life > 0; });
@@ -814,6 +827,7 @@
   Stage.onWave = function (ctx, n) {
     if (!ST) return;
     ST.wave = n; ST.waveFrame = ST.frame; ST.showTips = false;
+    applyShifts(ctx, n);
     const A = ctx.arena, M = ST.mods;
     if (M.has('wind_shifting')) {
       const flip = n % 2 === 0 ? -1 : 1;
@@ -838,6 +852,177 @@
       ctx.text('All towers unlocked!', 480, 90, '#ffd166');
     }
   };
+
+
+  // ---------------------------------------------------------------- stage shifts
+  // Every stage changes as the level goes on. Each world has two shifts,
+  // announced during the build phase before the wave they land on (with the
+  // spots marked on the field), then applied when that wave starts. Free play
+  // arenas open sinkholes beside the path every few waves instead.
+  function pathSpots(ctx, n, opts) {
+    opts = opts || {};
+    const out = [], len = ctx.pathLength, avoid = opts.avoid || [];
+    const off = opts.off || 48, clear = opts.clear || 40;
+    const cands = [];
+    for (let d = len * 0.12; d < len * 0.92; d += 14) {
+      const p = ctx.pointAt(d), dir = ctx.pathDirAt(d);
+      for (const side of [1, -1]) {
+        const x = p.x - dir.y * off * side, y = p.y + dir.x * off * side;
+        if (!ctx.onGround(x, y) || ctx.distToPath(x, y) < off - 6) continue;
+        // need solid ground all round so it reads as a new hole, not a bigger edge
+        let solid = true;
+        for (let a = 0; a < 8 && solid; a++) solid = ctx.onGround(x + Math.cos(a * 0.785) * (clear + 6), y + Math.sin(a * 0.785) * (clear + 6));
+        if (!solid) continue;
+        cands.push({ x, y, d });
+      }
+    }
+    for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(ctx.rng() * (i + 1)); const t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
+    for (const c of cands) {
+      if (out.length >= n) break;
+      if (avoid.concat(out).some((o) => hyp(o.x - c.x, o.y - c.y) < (o.r || 60) + 60)) continue;
+      if (ST.els.some((el) => el.x !== undefined && hyp(el.x - c.x, el.y - c.y) < (el.r || 30) + 50)) continue;
+      out.push(c);
+    }
+    return out;
+  }
+  // a tower standing where the ground is about to change gets refunded in full
+  function clearTowers(ctx, x, y, r) {
+    const G0 = G();
+    for (const t of towersNear(ctx, x, y, r).slice()) {
+      const before = G0.coins;
+      KD.Game.sell(t);
+      G0.coins = before + (t.spent || 0); // full refund, not the usual sell price
+      say(ctx, 'EVACUATED +' + (t.spent || 0), t.x, t.y - 28, '#ffd166');
+    }
+  }
+  function addEl(ctx, d) {
+    const el = Object.assign(JSON.parse(JSON.stringify(d)), { i: ST.els.length, born: ST.frame });
+    ST.els.push(el);
+    if (EL[el.type] && EL[el.type].init) EL[el.type].init(el, ctx);
+    return el;
+  }
+  const byType = (type) => ST.els.filter((el) => el.type === type);
+
+  const SHIFTS = {
+    plaza: [
+      { at: 0.4, name: 'High Tide', desc: 'The sea rises: a second tide now sweeps the top lanes toward the edge.',
+        apply(ctx) { addEl(ctx, { type: 'surge', band: [120, 90, 440, 110], dir: [0, -1], every: 840, warn: 150, dur: 45, first: 240 }); } },
+      { at: 0.75, name: 'Spring Tide', desc: 'Tides come in twice as often.',
+        apply() { byType('surge').forEach((el) => { el.every = Math.round(el.every / 2); el.next = Math.min(el.next, ST.frame + 200); }); } },
+    ],
+    sieve: [
+      { at: 0.4, name: 'Rust Through', desc: 'The grates rust: enemies at 75% already drop through.',
+        apply() { byType('grate').forEach((el) => { el.threshold = 75; el.flash = 40; }); } },
+      { at: 0.75, name: 'The Floor Gives', desc: 'A new grate breaks open in the path.',
+        prep(ctx) { const len = ctx.pathLength; let best = null;
+          for (let d = len * 0.2; d < len * 0.85; d += 20) { const p = ctx.pointAt(d); const far = Math.min.apply(null, byType('grate').map((g) => hyp(g.rect[0] + g.rect[2] / 2 - p.x, g.rect[1] + g.rect[3] / 2 - p.y)).concat([999]));
+            if (!best || far > best.far) best = { x: p.x, y: p.y, far, dir: ctx.pathDirAt(d) }; }
+          return best ? [{ x: best.x, y: best.y, r: 36, horiz: Math.abs(best.dir.x) > 0.5 }] : []; },
+        apply(ctx, spots) { spots.forEach((p) => addEl(ctx, { type: 'grate', rect: p.horiz ? [p.x - 30, p.y - 14, 60, 28] : [p.x - 14, p.y - 30, 28, 60], threshold: 75 })); } },
+    ],
+    tidewheel: [
+      { at: 0.4, name: 'Wheel Reverses', desc: 'The wheel grinds the other way, faster. Towers on it ride along.',
+        apply() { byType('turntable').forEach((el) => { el.w = -el.w * 1.5; }); } },
+      { at: 0.75, name: 'Spring Flood', desc: 'Tide pools flood more often: more wet enemies for Zappers to chain.',
+        apply() { byType('water').forEach((el) => { el.every = 480; el.flood = 360; }); } },
+    ],
+    glasshouse: [
+      { at: 0.4, name: 'Bloom', desc: 'Two new bounce bulbs sprout beside the path.',
+        prep(ctx) { return pathSpots(ctx, 2, { off: 44, clear: 30 }).map((p) => Object.assign(p, { r: 30 })); },
+        apply(ctx, spots) { spots.forEach((p) => { clearTowers(ctx, p.x, p.y, 34); addEl(ctx, { type: 'bulb', x: p.x, y: p.y, r: 22 }); }); } },
+      { at: 0.75, name: 'Spore Season', desc: 'Puffballs regrow in 4 seconds instead of 10.',
+        apply() { ST.puffRegrow = 240; byType('puff').forEach((el) => { el.regrow = Math.min(el.regrow, 240); }); } },
+    ],
+    stormspire: [
+      { at: 0.4, name: 'Storm Front', desc: 'Lightning starts striking. Rings warn where; rods draw it in.',
+        apply() { ST.mods.add('lightning'); },
+        alt: { when: () => ST.mods.has('lightning'), name: 'Supercell', desc: 'Lightning strikes twice as often. Rods draw it in.',
+          apply() { ST.stormFast = true; } } },
+      { at: 0.75, name: 'Crosswind', desc: 'Both wind lanes flip direction.',
+        apply() { byType('windlane').forEach((el) => { el.dir = -el.dir; el.baseDir = el.baseDir ? -el.baseDir : undefined; }); } },
+    ],
+    frostline: [
+      { at: 0.4, name: 'Crane Overdrive', desc: 'The crane swings its cargo 40% faster.',
+        apply() { byType('swinger').forEach((el) => { el.period = Math.round(el.period / 1.4); }); } },
+      { at: 0.75, name: 'Cold Snap', desc: 'The docks freeze harder: everything slides even farther.',
+        apply(ctx) { ctx.arena.friction = 0.962; ctx.arena.airFriction = 0.935; } },
+    ],
+    underdraft: [
+      { at: 0.4, name: 'Drift', desc: 'The vortices drift along the gaps to new spots near the bridges.',
+        prep(ctx) {
+          const vs = byType('vortex');
+          const cand = [[480, 240], [480, 370], [300, 305], [700, 305], [905, 300]].filter((c) => !vs.some((el) => hyp(el.x - c[0], el.y - c[1]) < 60));
+          for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(ctx.rng() * (i + 1)); const t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
+          return vs.map((el, k) => ({ x: cand[k % cand.length][0], y: cand[k % cand.length][1], r: el.r, el: el.i }));
+        },
+        apply(ctx, spots) { spots.forEach((p) => { const el = ST.els[p.el]; el.from = { x: el.x, y: el.y }; el.to = { x: p.x, y: p.y }; el.moveT = 0; }); } },
+      { at: 0.75, name: 'Deep Pull', desc: 'The vortices widen and pull harder.',
+        apply() { byType('vortex').forEach((el) => { el.r = Math.round(el.r * 1.25); }); } },
+    ],
+    anchor: [
+      { at: 0.4, name: 'Chain Groans', desc: 'The anchor swings wider and reaches more lanes.',
+        apply() { byType('swinger').forEach((el) => { el.amp *= 1.3; }); } },
+      { at: 0.75, name: 'Overtone', desc: 'The Final Bell recharges in 3 seconds instead of 6.',
+        apply() { byType('bell').forEach((el) => { el.cool = 200; el.cd = Math.min(el.cd, 200); }); } },
+    ],
+  };
+  const SINKHOLE = { name: 'Sinkhole', desc: 'The ground gives way beside the path. Knock enemies into the hole.',
+    prep(ctx) { return pathSpots(ctx, 1, { off: 50, clear: 46, avoid: ST.sinks || [] }).map((p) => Object.assign(p, { r: 28 })); },
+    apply(ctx, spots) {
+      spots.forEach((p) => {
+        clearTowers(ctx, p.x, p.y, p.r + 12);
+        ctx.arena.addPit(p.x, p.y, p.r, 1e9);
+        (ST.sinks = ST.sinks || []).push(p);
+        ctx.fx('stageShatter', p.x, p.y, { color: '#c8a27a' });
+      });
+      ctx.shake(5);
+    } };
+
+  function setupShifts(ctx, G0, story) {
+    const total = (G0 && G0.waves && G0.waves.length) || 0;
+    ST.shifts = [];
+    if (total < 3) return;
+    const list = ST.world && SHIFTS[ctx.arena.id] ? SHIFTS[ctx.arena.id] : null;
+    if (list) {
+      list.forEach((sh) => ST.shifts.push({ def: sh.alt && sh.alt.when() ? Object.assign({}, sh, sh.alt) : sh, wave: Math.max(2, Math.min(total, Math.ceil(total * sh.at))), done: false }));
+      // two shifts on the same wave (short stages): push the second one later
+      for (let i = 1; i < ST.shifts.length; i++) if (ST.shifts[i].wave <= ST.shifts[i - 1].wave) ST.shifts[i].wave = Math.min(total, ST.shifts[i - 1].wave + 1);
+      ST.shifts = ST.shifts.filter((s, i) => i === 0 || s.wave > ST.shifts[i - 1].wave);
+    } else if (!story) {
+      for (let w = 5; w <= total; w += 5) ST.shifts.push({ def: SINKHOLE, wave: w, done: false });
+    }
+    void G0;
+  }
+  // during the build phase, prepare (and show) the shift that lands next wave
+  function updateShifts(ctx, G0) {
+    if (!ST.shifts || !ST.shifts.length || !G0) return;
+    const next = ST.shifts.find((s) => !s.done && s.wave === G0.wave + 1);
+    ST.nextShift = next && G0.phase === 'build' ? next : null;
+    if (next && !next.spots) next.spots = next.def.prep ? next.def.prep(ctx) : [];
+    // eased vortex drift (ease in-out over 3s)
+    for (const el of ST.els) {
+      if (!el.to) continue;
+      el.moveT = Math.min(1, (el.moveT || 0) + 1 / 180);
+      const k = el.moveT < 0.5 ? 4 * el.moveT ** 3 : 1 - Math.pow(-2 * el.moveT + 2, 3) / 2;
+      el.x = el.from.x + (el.to.x - el.from.x) * k; el.y = el.from.y + (el.to.y - el.from.y) * k;
+      if (el.moveT >= 1) el.to = null;
+    }
+    if (ST.banner) ST.banner.life--;
+    if (ST.banner && ST.banner.life <= 0) ST.banner = null;
+  }
+  function applyShifts(ctx, n) {
+    if (!ST.shifts) return;
+    for (const sh of ST.shifts) {
+      if (sh.done || sh.wave !== n) continue;
+      sh.done = true;
+      if (!sh.spots) sh.spots = sh.def.prep ? sh.def.prep(ctx) : [];
+      sh.def.apply(ctx, sh.spots);
+      ST.banner = { name: sh.def.name, desc: sh.def.desc, life: 200, max: 200 };
+      ST.lastShift = sh.def.name;
+      ctx.shake(4);
+    }
+  }
+  Stage.SHIFTS = SHIFTS;
 
   // Grabber "called shot": launching throws aim at the nearest stage target in reach.
   const AIM_TARGETS = { booster: 1, bulb: 1, bell: 1, rod: 1, puff: 1, vortex: 1, trapdoor: 1 };
@@ -916,6 +1101,7 @@
     ST.els.forEach((el) => { const k = Stage.infoKey(el); if (!seen[k] && INFO[k]) { seen[k] = 1; chips.push(INFO[k]); } });
     ST.mods.forEach((m) => { if (MOD_INFO[m]) chips.push(MOD_INFO[m]); });
     if (G0 && G0.cfg && (G0.cfg.towers || []).indexOf('grabber') !== -1 && ST.els.some((el) => AIM_TARGETS[el.type])) chips.push(INFO.grabber);
+    if (ST.shifts) ST.shifts.forEach((sh) => { if (!sh.done) chips.push(['Wave ' + sh.wave + ': ' + sh.def.name, sh.def.desc]); });
     if (!chips.length) return '';
     return '<div class="kd-stagechips">' + chips.map((c) => '<span title="' + esc(c[1]) + '">' + esc(c[0]) + '</span>').join('') +
       (ST.stageKOs ? '<em>Stage KOs ' + ST.stageKOs + '</em>' : '') + '</div>';
