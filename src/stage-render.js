@@ -40,6 +40,45 @@
     g.position.copy(W(el.x, el.y, 0));
     return g;
   };
+  // rune circle: stone ring, glowing glyph disc, and a light column for eruptions
+  B.geyser = (el, R) => {
+    const g = new T.Group();
+    const rim = R.toonMesh(new T.TorusGeometry(el.r * S, 0.28, 6, 32), 0x5a4a8a, 1.1);
+    rim.rotation.x = Math.PI / 2; rim.position.y = 0.2;
+    g.add(rim);
+    const glyph = new T.Mesh(new T.CircleGeometry(el.r * S * 0.92, 6), basic(0xc77dff, { transparent: true, opacity: 0.25 }));
+    glyph.rotation.x = -Math.PI / 2; glyph.position.y = 0.14;
+    g.add(glyph);
+    const inner = new T.Mesh(new T.RingGeometry(el.r * S * 0.45, el.r * S * 0.55, 3), basic(0xe0aaff, { transparent: true, opacity: 0.5, side: T.DoubleSide }));
+    inner.rotation.x = -Math.PI / 2; inner.position.y = 0.16;
+    g.add(inner);
+    const col = new T.Mesh(new T.CylinderGeometry(el.r * S * 0.8, el.r * S, 1, 16, 1, true), basic(0xe0aaff, { transparent: true, opacity: 0.55, side: T.DoubleSide }));
+    col.visible = false;
+    g.add(col);
+    g.position.copy(W(el.x, el.y, 0));
+    g.userData = { glyph, inner, col };
+    return g;
+  };
+  // warp portals: a blue entry gate and a gold exit gate, standing upright
+  B.portal = (el, R) => {
+    const g = new T.Group();
+    const gate = (x, y, color) => {
+      const o = new T.Group();
+      const ring = R.toonMesh(new T.TorusGeometry(el.r * S, 0.35, 8, 28), color, 1.12);
+      ring.position.y = el.r * S + 0.3;
+      o.add(ring);
+      const film = new T.Mesh(new T.CircleGeometry(el.r * S * 0.9, 24), basic(color, { transparent: true, opacity: 0.35, side: T.DoubleSide }));
+      film.position.y = ring.position.y;
+      o.add(film);
+      o.position.copy(W(x, y, 0));
+      g.add(o);
+      return { o, ring, film };
+    };
+    const a = gate(el.ax, el.ay, 0x4cc9f0), b = gate(el.bx, el.by, 0xffd166);
+    a.o.rotation.y = b.o.rotation.y = Math.PI; // both gates face the camera so you can read them
+    g.userData = { a, b };
+    return g;
+  };
   B.surge = (el) => {
     const g = new T.Group();
     const b = el.band, vertical = el.dir[1] !== 0;
@@ -415,6 +454,34 @@
           u.disc.material.opacity = 0.18 + (el.flash || 0) / 30;
           break;
         }
+        case 'geyser': {
+          const warn = el.state === 'warn', er = el.state === 'erupt';
+          const k = warn ? 1 - (el.next - ST.frame) / el.warn : 0; // 0..1 charge-up
+          u.glyph.material.opacity = 0.25 + (warn ? 0.45 * k + 0.15 * Math.sin(f * (0.2 + k * 0.6)) : 0) + (er ? 0.5 : 0);
+          u.inner.rotation.z = f * (0.01 + (warn ? 0.12 * k : 0));
+          u.col.visible = er;
+          if (er) {
+            // shoots up fast (ease out), hangs, then thins and drops
+            const t = el.t / 40, up = KD.Anim.ease.outBack(Math.min(1, t / 0.25));
+            const h = 14 * up * (1 - KD.Anim.ease.inCubic(Math.max(0, (t - 0.5) / 0.5)) * 0.6);
+            u.col.scale.set(1 - 0.5 * t, Math.max(0.01, h), 1 - 0.5 * t);
+            u.col.position.y = h / 2;
+            u.col.material.opacity = 0.6 * (1 - t * t);
+          }
+          const sq = warn ? 1 + 0.06 * k * Math.sin(f * 0.5) : 1;
+          o.scale.set(sq, 1 / sq, sq);
+          break;
+        }
+        case 'portal': {
+          [u.a, u.b].forEach((gt, i) => {
+            const fl = (i ? el.flashB : el.flashA) || 0;
+            gt.ring.rotation.z = f * (i ? -0.04 : 0.04);
+            const sc = 1 + fl / 40 + Math.sin(f * 0.08 + i) * 0.03;
+            gt.ring.scale.setScalar(sc); gt.film.scale.setScalar(sc * (0.9 + 0.1 * Math.sin(f * 0.15 + i)));
+            gt.film.material.opacity = 0.3 + fl / 30;
+          });
+          break;
+        }
         case 'surge': {
           const b = el.band, vertical = el.dir[1] !== 0;
           u.foam.visible = el.state === 'surge';
@@ -603,6 +670,24 @@
           if (el.timer > 0) label(g, Math.ceil(el.timer / 60) + '', b.x, b.y - 16, '#ffd166', 13);
           break;
         }
+        case 'geyser': {
+          if (el.state !== 'warn') break;
+          const k = 1 - (el.next - f) / el.warn;
+          g.globalAlpha = 0.6 + 0.4 * Math.sin(f * 0.4);
+          g.strokeStyle = '#e0aaff'; g.lineWidth = 3;
+          ellipse(g, project, el.x, el.y, el.r * (1.6 - 0.6 * k), 0.3); g.stroke();
+          g.globalAlpha = 1;
+          const c = project(el.x, el.y, 4);
+          label(g, Math.max(1, Math.ceil((el.next - f) / 60)) + '', c.x, c.y, '#e0aaff', 16);
+          break;
+        }
+        case 'portal': {
+          const a = project(el.ax, el.ay, 0.4), b = project(el.bx, el.by, 0.4);
+          g.globalAlpha = 0.35; g.strokeStyle = '#ffd166'; g.lineWidth = 2; g.setLineDash([3, 9]); g.lineDashOffset = -f * 0.8;
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+          g.setLineDash([]); g.globalAlpha = 1;
+          break;
+        }
         case 'grate': {
           if (!ST.showTips && G.phase !== 'build') break;
           const r = el.rect, c = project(r[0] + r[2] / 2, r[1] + r[3] / 2, 0.3);
@@ -728,6 +813,31 @@
       bolt(g, { x: c.x - 14, y: c.y - 10 }, { x: c.x + 14, y: c.y + 6 }, '#f9f871', 2);
       g.globalAlpha = 1;
     }
+    // starfall: a shrinking target ring, then a comet streaking down onto it
+    (ST.stars || []).forEach((st) => {
+      const k = st.t / st.land;
+      g.globalAlpha = 0.5 + 0.4 * Math.sin(f * 0.5);
+      g.strokeStyle = '#ffe066'; g.lineWidth = 2.5;
+      ellipse(g, project, st.x, st.y, st.r * (1.5 - 0.5 * k), 0.3); g.stroke();
+      g.globalAlpha = 1;
+      if (k > 0.55) {
+        const q = KD.Anim.ease.inCubic((k - 0.55) / 0.45); // accelerates in
+        const hgt = 9 * (1 - q), off = 120 * (1 - q);
+        const p = project(st.x + Math.cos(st.a) * off, st.y + Math.sin(st.a) * off, hgt);
+        const tail = project(st.x + Math.cos(st.a) * (off + 60), st.y + Math.sin(st.a) * (off + 60), hgt + 4);
+        const gr = g.createLinearGradient(tail.x, tail.y, p.x, p.y);
+        gr.addColorStop(0, 'rgba(255,224,102,0)'); gr.addColorStop(1, 'rgba(255,240,180,0.95)');
+        g.strokeStyle = gr; g.lineWidth = 7; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(tail.x, tail.y); g.lineTo(p.x, p.y); g.stroke();
+        g.fillStyle = '#fff6cc'; g.beginPath(); g.arc(p.x, p.y, 6 + 3 * q, 0, Math.PI * 2); g.fill();
+      }
+    });
+    (ST.craters || []).forEach((c) => {
+      g.globalAlpha = Math.min(1, c.life / 40) * 0.7;
+      g.fillStyle = '#2a1f0a'; ellipse(g, project, c.x, c.y, 22, 0.1); g.fill();
+      g.strokeStyle = '#ffd166'; g.lineWidth = 2; g.stroke();
+      g.globalAlpha = 1;
+    });
     // stage shift: preview during the build phase, banner when it lands
     if (ST.nextShift) {
       const sh = ST.nextShift, pulse = 0.5 + 0.5 * Math.sin(f * 0.12);
@@ -767,6 +877,7 @@
         if (el.rect) { x = el.rect[0] + el.rect[2] / 2; y = el.rect[1] + el.rect[3] / 2; }
         if (el.band) { x = el.band[0] + el.band[2] / 2; y = el.band[1] + el.band[3] - 30; }
         if (el.type === 'trapdoor') { x = el.plate[0]; y = el.plate[1]; }
+        if (el.type === 'portal') { x = el.ax; y = el.ay; }
         if (el.type === 'swinger') { x = el.pos.x; y = el.pos.y; }
         if (el.type === 'thinice') { const r = G.arena.holes[el.hole].rect; x = r[0] + r[2] / 2; y = r[1] + r[3] / 2; }
         if (x === undefined) return;
