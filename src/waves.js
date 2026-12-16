@@ -56,9 +56,9 @@
   // mini-boss (4th wave in act 1, 3rd after) and a boss on its 5th.
   const campaign = [
     // Act 1: the basics
-    { name: 'First Contact', groups: [G('blob', 6, 70)] },
-    { name: 'Heavy Feet', groups: [G('blob', 8, 55), G('brick', 3, 150, 4 * S)] },
-    { name: 'Shields Up', groups: [G('guard', 3, 120), G('blob', 5, 60, 2 * S), G('floater', 3, 90, 6 * S)] },
+    { name: 'First Contact', groups: [G('blob', 4, 110)] },
+    { name: 'Heavy Feet', groups: [G('blob', 6, 70), G('brick', 2, 170, 4 * S)] },
+    { name: 'Shields Up', groups: [G('guard', 2, 140), G('blob', 5, 60, 2 * S), G('floater', 2, 100, 6 * S)] },
     { name: 'The Wall', mini: 'ironclad', groups: [G('blob', 6, 60), G('bouncer', 3, 90, 3 * S), G('ironclad', 1, 0, 7 * S)] },
     { name: 'Grumble', boss: 'grumble', groups: [G('blob', 10, 45), G('brick', 2, 200, 3 * S), G('grumble', 1, 0, 6 * S)] },
 

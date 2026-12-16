@@ -167,7 +167,7 @@
     arena.holes = arena.holes || []; // dynamic rect holes {rect, open} (trapdoors, thin ice)
     arena.pathDirAt = (e) => { const s = pathSeg(G.path, typeof e === 'number' ? e : e.pathDist); return { x: s.dx, y: s.dy }; };
     arena.isPit = (x, y) => !onGround(x, y);
-    arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120) }); };
+    arena.addPit = (x, y, r, frames) => { arena.tempPits.push({ x, y, r, until: G.frame + (frames || 120), born: G.frame }); };
     arena.movers.forEach((m) => { m.rect[0] = m.from[0]; m.rect[1] = m.from[1]; m.dx = 0; m.dy = 0; });
 
     G = {

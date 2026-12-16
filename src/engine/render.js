@@ -347,7 +347,8 @@
       if (!p) return;
       m.position.copy(R.toWorld(p.x, p.y, 0.09));
       const left = p.until - G.frame;
-      m.scale.setScalar(p.r * S * Math.min(1, left / 20 + 0.05));
+      const age = p.born !== undefined ? Math.min(1, (G.frame - p.born) / 24) : 1; // opens with a little overshoot
+      m.scale.setScalar(p.r * S * Math.min(1, left / 20 + 0.05) * Math.max(0.01, KD.Anim.ease.outBack(age)));
     });
   }
 

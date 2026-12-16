@@ -386,10 +386,26 @@
     const ST = G.arena.stageRt;
     if (!ST) return;
     const f = G.frame;
+    // elements added mid-run by stage shifts get built on first sight
+    ST.els.forEach((el) => {
+      if (built.objs[el.i] !== undefined) return;
+      const b = B[el.type];
+      built.objs[el.i] = b ? b(el, R, G) : null;
+      if (built.objs[el.i]) built.group.add(built.objs[el.i]);
+    });
     ST.els.forEach((el) => {
       const o = built.objs[el.i];
       if (!o) return;
       const u = o.userData;
+      // pop-in for new elements: stretch up out of the ground, overshoot, settle
+      if (el.born !== undefined) {
+        const t = Math.min(1, (ST.frame - el.born) / 30);
+        if (t < 1) {
+          const k = Math.max(0.01, KD.Anim.ease.outBack(t));
+          const sq = Math.sin(t * Math.PI) * 0.35;
+          o.scale.set(k * (1 - sq * 0.5), k * (1 + sq), k * (1 - sq * 0.5));
+        } else if (!el.settled) { el.settled = true; o.scale.set(1, 1, 1); }
+      }
       switch (el.type) {
         case 'booster': {
           u.ring.rotation.z = f * 0.03;
@@ -462,7 +478,8 @@
           break;
         }
         case 'vortex': {
-          const sc = (el.cur || el.r) / el.r;
+          o.position.x = (el.x - KD.W / 2) * S; o.position.z = (el.y - KD.H / 2) * S; // drifts with Drift shifts
+          const sc = (el.cur || el.r) / (el.r0 || (el.r0 = el.r));
           u.rings.forEach((m, i) => { m.rotation.z = -el.spin * (1 + i * 0.4); m.scale.setScalar(sc); });
           break;
         }
@@ -710,6 +727,33 @@
       g.globalAlpha = 0.8;
       bolt(g, { x: c.x - 14, y: c.y - 10 }, { x: c.x + 14, y: c.y + 6 }, '#f9f871', 2);
       g.globalAlpha = 1;
+    }
+    // stage shift: preview during the build phase, banner when it lands
+    if (ST.nextShift) {
+      const sh = ST.nextShift, pulse = 0.5 + 0.5 * Math.sin(f * 0.12);
+      (sh.spots || []).forEach((p) => {
+        g.globalAlpha = 0.5 + 0.4 * pulse;
+        g.strokeStyle = '#ffd166'; g.lineWidth = 3; g.setLineDash([8, 6]); g.lineDashOffset = -f * 0.6;
+        ellipse(g, project, p.x, p.y, (p.r || 30) * (0.9 + 0.1 * pulse), 0.3);
+        g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+        const c = project(p.x, p.y, 3);
+        label(g, sh.def.name.toUpperCase(), c.x, c.y - 8, '#ffd166', 12);
+      });
+      const sway = Math.sin(f * 0.06) * 2;
+      label(g, 'NEXT WAVE: ' + sh.def.name.toUpperCase(), KD.W / 2, 46 + sway, '#ffd166', 18);
+      label(g, sh.def.desc, KD.W / 2, 68, '#ffffff', 12);
+    }
+    if (ST.banner) {
+      const b = ST.banner, t = 1 - b.life / b.max;
+      const inT = Math.min(1, t / 0.12), outT = Math.max(0, (t - 0.8) / 0.2);
+      const sc = KD.Anim.ease.outBack(inT) * (1 - KD.Anim.ease.inCubic(outT));
+      g.save();
+      g.translate(KD.W / 2, 120);
+      g.scale(Math.max(0.01, sc * (1 + 0.15 * (1 - inT))), Math.max(0.01, sc * (1 - 0.1 * (1 - inT))));
+      g.globalAlpha = Math.min(1, 1.2 - outT);
+      label(g, 'STAGE SHIFT: ' + b.name.toUpperCase(), 0, 0, '#ffd166', 26);
+      label(g, b.desc, 0, 26, '#ffffff', 14);
+      g.restore();
     }
     // build-phase callouts before the first wave
     if (ST.showTips && G.phase === 'build') {
