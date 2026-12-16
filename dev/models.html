@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<div id="hint">Dev preview of the Keeper and the 10 towers. Keys 1/2/3: idle, wind-up, strike. Drag to orbit.</div>
+<div id="hint">Dev preview of the Keeper and the 10 towers. Keys 1/2/3: idle, wind-up, strike; 4: attack loop with real frame data. Drag to orbit.</div>
 <div id="labels"></div>
 <script src="../vendor/three.min.js"></script>
 <script src="../src/anim.js"></script>
@@ -54,14 +54,36 @@
     var o, t = null;
     if (id === 'keeper') { o = KD.buildKeeperMesh(THREE, R.toonMesh); }
     else {
-      t = { id: i + 1, type: id, x: 0, y: 0, def: KD.TOWERS[id], state: 'idle', level: 1, aim: +(params.get('aim') || Math.PI / 2), data: { levels: [2, 1], traps: id === 'trapper' ? [{ x: 18, y: 22, cool: 0 }, { x: -20, y: 20, cool: 0 }] : [] } };
+      t = { id: i + 1, type: id, x: 0, y: 0, def: KD.TOWERS[id], state: 'idle', level: 1, aim: +(params.get('aim') || Math.PI / 2), data: { levels: [2, 1], traps: id === 'trapper' && params.get('state') !== 'cycle' ? [{ x: 18, y: 22, cool: 0 }, { x: -20, y: 20, cool: 0 }] : [] } };
       o = KD.buildTowerMesh(THREE, t, R);
     }
     o.position.set((c - (cols - 1) / 2) * gap, 0, (row - 0.5) * 9 * (list.length > 6 ? 1 : 0));
     scene.add(o); objs.push({ o: o, t: t, id: id });
   });
   var state = params.get('state') || 'idle';
-  addEventListener('keydown', function (e) { state = { 1: 'idle', 2: 'startup', 3: 'active' }[e.key] || state; });
+  addEventListener('keydown', function (e) { state = { 1: 'idle', 2: 'startup', 3: 'active', 4: 'cycle' }[e.key] || state; });
+
+  // 'cycle' runs each tower through the engine's own state machine (idle -> startup ->
+  // active -> cooldown) with its real frame data against a pretend target
+  function len(t, st) { return Math.max(1, t.def[st] || 1); }
+  function cycle(x) {
+    var t = x.t, s = t.def, c = x.c || (x.c = { st: 'idle', timer: 12 });
+    var r = (s.range || 80) * 0.75;
+    t.target = { x: Math.cos(t.aim) * r, y: Math.sin(t.aim) * r };
+    if (t.def.hitType === 'none' || t.type === 'gale' || t.type === 'coach') { t.state = 'idle'; return; }
+    if (--c.timer > 0) { t.state = c.st; return; }
+    if (c.st === 'idle') { c.st = 'startup'; c.timer = len(t, 'startup'); }
+    else if (c.st === 'startup') {
+      c.st = 'active'; c.timer = len(t, 'active');
+      if (t.type === 'trapper') {
+        var tr = t.data.traps; if (tr.length >= (s.maxTraps || 3)) tr.shift();
+        var n = (x.n = (x.n || 0) + 1);
+        tr.push({ x: t.target.x + ((n * 37) % 30 - 15), y: t.target.y + ((n * 53) % 30 - 15), cool: 0 });
+      }
+    } else if (c.st === 'active') { c.st = 'cooldown'; c.timer = len(t, 'cooldown'); }
+    else { c.st = 'idle'; c.timer = 18; }
+    t.state = c.st;
+  }
 
   var yaw = +(params.get('yaw') || 0), pitch = +(params.get('pitch') || 0.75), dist = +(params.get('dist') || (list.length > 6 ? 58 : 18 + list.length * 5));
   var drag = null;
@@ -73,7 +95,7 @@
   function step() {
     frame++;
     objs.forEach(function (x) {
-      if (x.t) { x.t.state = state; KD.animateTower(x.o, x.t, frame, R); }
+      if (x.t) { if (state === 'cycle') cycle(x); else x.t.state = state; KD.animateTower(x.o, x.t, frame, R); }
       else {
         var walk = params.has('walk') && (frame % 240) < 160;
         var hop = walk ? Math.abs(Math.sin(frame / 11)) : 0;
