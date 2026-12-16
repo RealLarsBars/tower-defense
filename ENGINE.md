@@ -72,6 +72,9 @@ Enemies in hitstun are airborne. When they land off the ground they fall (KO) un
 - Wave clear pays `35 + 8 * wave` (times `mods.waveBonusMult`).
 - **Rush**: once every enemy of the current wave has spawned, N (or the wave button) sends the next wave now. It pays that wave's clear bonus plus `15 + 4 * wave`. `Game.canCallEarly()`, `Game.earlyBonus()`. `waveEnd` carries `rush`.
 - **Rally**: the first stock lost in a wave pays `30 + 8 * wave` coins, so one leak doesn't snowball.
+- **KO streaks**: KOs within 50 frames of each other chain into DOUBLE / TRIPLE / QUAD / MEGA KO with a bonus of `min(10, 2 * n)` coins per KO (`G.streak`, `G.streakText`, `summary.bestStreak`).
+- **Team KO**: an enemy hit by 3+ different kinds of striker pays 50% more coins when KO'd (`e.hitBy`).
+- **Skip quiet stretches** (setting `skipLulls`, on by default): while a wave is on but no enemy is near a striker, the loop runs at 3x and shows ">> fast-forward" (`G.lull`, `Game.isLull()`).
 - **Encore**: story stages without a boss end on a wave with a crowned elite.
 - **Boons** (`src/boons.js`, `KD.Boons`): about once per three waves (at most five per run, never after the last wave; `KD.Boons.schedule(n)`), the wave clear opens a pick of one card out of three. Cards are upgrades (teal), coin (gold) or Pacts (red: strong with a price). The sim is blocked (`G.blocked`) while `G.boonOffer` is up; 1-3 or a click picks; `KD.Boons.choose(id)`. Picks live on `G.boons`, ride in snapshots and are re-applied by `KD.Boons.restore`.
 - **Quick Break**: free play with `opts.quick` plays 6 waves sampled from the 20-wave list (1, 3, 5 boss, 7, 9, 10 boss) with +120 start coins (`Game.QUICK`). Quick runs earn no stars; `Progress` keeps their wins and best time under `save.quick`.

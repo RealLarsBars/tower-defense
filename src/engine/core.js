@@ -131,7 +131,7 @@
     return waves;
   };
 
-  KD.settings = Object.assign({ sound: false, shake: true, autoStart: false }, (function () {
+  KD.settings = Object.assign({ sound: false, shake: true, autoStart: false, skipLulls: true }, (function () {
     try { return JSON.parse(localStorage.getItem('kd_settings') || '{}'); } catch (e) { return {}; }
   })());
   KD.saveSettings = function () {

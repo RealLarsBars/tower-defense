@@ -113,7 +113,8 @@
     return '<div class="kd-settings">' +
       '<button class="kd-btn kd-small" data-set="sound">Sound: ' + (s.sound ? 'on' : 'off') + '</button>' +
       '<button class="kd-btn kd-small" data-set="shake">Screen shake: ' + (s.shake ? 'on' : 'off') + '</button>' +
-      '<button class="kd-btn kd-small" data-set="autoStart">Auto next wave: ' + (s.autoStart ? 'on' : 'off') + '</button></div>';
+      '<button class="kd-btn kd-small" data-set="autoStart">Auto next wave: ' + (s.autoStart ? 'on' : 'off') + '</button>' +
+      '<button class="kd-btn kd-small" data-set="skipLulls" title="Fast-forward while enemies are still walking up to your strikers">Skip quiet stretches: ' + (s.skipLulls ? 'on' : 'off') + '</button></div>';
   }
   function settingsClick(b) {
     const k = b.dataset.set;
@@ -382,7 +383,7 @@
     const G = Game.state();
     while (acc >= STEP) {
       acc -= STEP;
-      if (Game.isRunning()) for (let i = 0; i < G.speed && !G.over; i++) Game.step();
+      if (Game.isRunning()) { const n = G.lull && KD.settings.skipLulls ? Math.max(G.speed, 3) : G.speed; for (let i = 0; i < n && !G.over; i++) Game.step(); }
     }
     KD.Render.draw(G && !G.over ? G : G, { mouse });
     if (G && !G.over) renderSide(false);
