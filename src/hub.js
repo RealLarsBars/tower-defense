@@ -193,7 +193,7 @@
     function renderTop() {
       top.innerHTML = '';
       var ri = P.rankInfo();
-      if (opts.onBack) top.appendChild(h('button', { class: 'kdh-btn alt sm kdh-back', html: gl('back') + ' Map', title: 'Back to the story map', onclick: function () { opts.onBack(); } }));
+      if (opts.onBack) top.appendChild(h('button', { class: 'kdh-btn alt sm kdh-back', html: gl('back') + ' Route', title: 'Back to the Keeper\'s Route', onclick: function () { opts.onBack(); } }));
       top.appendChild(h('div', { class: 'kdh-title', html: 'KNOCKOUT <span>DEFENSE</span>' }));
       top.appendChild(h('div', { class: 'kdh-chip', title: ri.max ? 'Max rank' : fmt(ri.into) + ' / ' + fmt(ri.need) + ' XP' }, [
         'Rank ' + ri.rank,

@@ -718,7 +718,7 @@
   function attuneCost(t, tier) {
     const base = ATTUNE_COST[tier - 1];
     const G = KD.Game && KD.Game.state && KD.Game.state();
-    return Math.round(base * ((G && G.mods && G.mods.costMult) || 1));
+    return Math.round(base * ((G && G.mods && G.mods.costMult) || 1) * ((G && G.mods && G.mods.attuneMult) || 1));
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
   const PANEL_CSS = '.kde{margin:6px 0;padding:6px;border:2px solid #0b0b14;border-radius:8px;background:#161628;font-size:12px;text-align:left}' +
